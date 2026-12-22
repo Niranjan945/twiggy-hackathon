@@ -2,8 +2,8 @@
 
 ## Decision
 
-Voice is a mandatory Phase 1 capability in the Genie web app and a
-deliberate differentiator. It is an interaction channel over the same
+Voice comes after text ordering and MCP work (TD-27). It is a
+deliberate differentiator and an interaction channel over the same
 agent and commerce system---not a separate ordering backend.
 
 ## User experience

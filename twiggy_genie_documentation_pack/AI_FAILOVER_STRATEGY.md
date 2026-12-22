@@ -1,7 +1,7 @@
 # Twiggy Genie — AI Failover Strategy and Proof-of-Concept Plan
 
 **Status:** design on paper. Nothing here is implemented yet.
-**Simplified on 22 December 2026 (TD-19).** Phase 1 uses one primary model and one fallback per step, with error classification, at most one retry, deadlines and idempotent tool execution. The circuit breakers, health windows and cooldowns in sections 3--5 are **not** being built; they are kept as a later option. Sections 1, 6, 7 and 8 still apply in full.
+**Design (TD-19):** one primary model and one fallback per step, with error classification, at most one retry, deadlines and idempotent tool execution.
 **Scope:** the Genie web agent's model calls and voice calls. External MCP clients bring their own model; they are protected by the same backend idempotency and policy, not by this router.
 
 ## 1. The central safety rule
@@ -23,37 +23,35 @@ Set the AI SDK's own `maxRetries` to **0** inside the router so retries are coun
 ## 3. Candidate order
 
 ```text
-1. Bedrock primary    global.amazon.nova-2-lite-v1:0   (PoC may swap with #2)
-2. Bedrock secondary  apac.amazon.nova-lite-v1:0
-3. Groq fallback      openai/gpt-oss-120b              (text only; free plan is very small)
+1. Bedrock primary    global.amazon.nova-2-lite-v1:0
+2. Groq fallback      openai/gpt-oss-120b              (text only; free plan is very small)
 ```
 
-A candidate is skipped while its circuit is **open**. If every candidate is unavailable, the turn ends with an honest message: "I couldn't reach the assistant service. Your cart is unchanged." Cart, confirmations and orders are untouched.
+If both are unavailable, the turn ends with an honest message: "I couldn't reach the assistant service. Your cart is unchanged." Cart, confirmations and orders are untouched.
 
 ## 4. Error classification and action
 
-| Class | Bedrock signals | Groq signals | Retry same candidate? | Fail over? | Circuit effect |
-|---|---|---|---|---|---|
-| RATE_LIMITED | `ThrottlingException` (429) | 429 (+ `retry-after`) | Once, only if `retry-after`/backoff fits in the step deadline (cap 2 s wait) | Yes | Cooldown = max(`retry-after`, 30 s) |
-| CAPACITY | `ModelNotReadyException` (429) | 498 flex capacity | No (SDK may already retry) | Yes | Cooldown 30 s |
-| TRANSIENT_UNAVAILABLE | `ServiceUnavailableException` (503), `InternalServerException` (500), `ModelErrorException` (424) | 500, 502, 503 | Once, backoff with jitter | Yes | Counts as failure |
-| TIMEOUT | `ModelTimeoutException` (408), our deadline abort | our deadline abort | No | Yes (step had no side effects — §1) | Counts as failure |
-| AUTH_OR_PERMISSION | `AccessDeniedException` (403) | 401, 403 | **Never** | Yes, to a *different provider* only | Open 10 min + alert; no endless retries |
-| INVALID_CONFIG | `ValidationException` (400) for bad model/profile, `ResourceNotFoundException` (404) | 400 bad model, 404 | **Never** | Yes, to next candidate | Open 10 min + alert |
-| CONTEXT_TOO_LARGE | `ValidationException` (input too long) | 413 | After one history compaction | If still too large | No change |
-| MALFORMED_TOOL_CALL | unknown tool, invalid JSON, schema failure | same | Return the validation error to the model as a tool result; ≤2 repairs per turn | After repairs are exhausted, try next candidate for that step | Counts toward a quality metric, not provider health |
-| CONTENT_REFUSED | content-filter / refusal | same | No | **No** (no "shopping" for a model that complies) | No change |
-| QUOTA_EXHAUSTED | app-level daily budget reached | Groq daily limit | No | Yes if another candidate has budget | Open until quota resets |
+| Class | Bedrock signals | Groq signals | Retry same candidate? | Fail over? |
+|---|---|---|---|---|
+| RATE_LIMITED | `ThrottlingException` (429) | 429 (+ `retry-after`) | Once, only if `retry-after`/backoff fits in the step deadline (cap 2 s wait) | Yes |
+| CAPACITY | `ModelNotReadyException` (429) | 498 flex capacity | No (SDK may already retry) | Yes |
+| TRANSIENT_UNAVAILABLE | `ServiceUnavailableException` (503), `InternalServerException` (500), `ModelErrorException` (424) | 500, 502, 503 | Once, backoff with jitter | Yes |
+| TIMEOUT | `ModelTimeoutException` (408), our deadline abort | our deadline abort | No | Yes (step had no side effects — §1) |
+| AUTH_OR_PERMISSION | `AccessDeniedException` (403) | 401, 403 | **Never** | Yes, to a *different provider* only |
+| INVALID_CONFIG | `ValidationException` (400) for bad model/profile, `ResourceNotFoundException` (404) | 400 bad model, 404 | **Never** | Yes, to next candidate |
+| CONTEXT_TOO_LARGE | `ValidationException` (input too long) | 413 | After one history compaction | If still too large |
+| MALFORMED_TOOL_CALL | unknown tool, invalid JSON, schema failure | same | Return the validation error to the model as a tool result; ≤2 repairs per turn | After repairs are exhausted, try next candidate for that step |
+| CONTENT_REFUSED | content-filter / refusal | same | No | **No** (no "shopping" for a model that complies) |
+| QUOTA_EXHAUSTED | app-level daily budget reached | Groq daily limit | No | Yes if another candidate has budget |
 
 Unknown errors are treated as TRANSIENT_UNAVAILABLE once, then UNKNOWN (fail over, alert).
 
-## 5. Health, circuit breakers, backoff
+## 5. Retries
 
-- **Health record per candidate:** rolling window of the last 20 attempts and 60 seconds: success rate, p50/p95 latency, last error class, cooldown-until.
-- **Circuit breaker:** `closed` → `open` after 3 consecutive failures, or ≥50% failures in the window with at least 5 attempts. `open` lasts the cooldown above. Then `half-open`: exactly one probe request (a real user step, not a synthetic ping); success closes the circuit, failure reopens it with doubled cooldown (max 10 min).
+- At most one retry per provider and three attempts in total per model step.
 - **Backoff:** `delay = min(cap, base × 2^attempt) × random(0.5, 1.0)`, base 250 ms, cap 2 s inside a user turn. Prefer `retry-after` when present.
-- **Retry budget:** at most one retry per candidate and three attempts in total per model step.
-- **State storage:** in memory per server instance (single instance in Phase 1). Documented limitation; no Redis.
+- A provider that fails with an auth or config error is skipped for the rest of the turn.
+- Log the provider, error class and latency of every attempt.
 
 ## 6. Context preservation and identity during a switch
 
@@ -65,7 +63,7 @@ Unknown errors are treated as TRANSIENT_UNAVAILABLE once, then UNKNOWN (fail ove
 
 ## 7. Tool execution records and idempotency
 
-Table `tool_executions` (design): `id`, `conversation_id`, `turn_id`, `step_index`, `tool_call_id`, `tool_name`, `args_hash`, `idempotency_key` (unique), `status` (`started` | `succeeded` | `failed`), `result` (JSON), `error_class`, timestamps.
+Table `tool_executions` (design; added by a later migration with the web agent, TD-28): `id`, `conversation_id`, `turn_id`, `step_index`, `tool_call_id`, `tool_name`, `args_hash`, `idempotency_key` (unique), `status` (`started` | `succeeded` | `failed`), `result` (JSON), `error_class`, timestamps.
 
 | Tool | Mutating | Idempotency key | On a duplicate key |
 |---|---|---|---|
@@ -92,7 +90,7 @@ Silence, partial transcripts, background speech or ambiguous assent are never co
 
 Run as scripts against real providers with the competition dataset loaded, before building the UI. Record latency, tokens and cost for every run. Repeat each model case 5 times.
 
-### A. Bedrock (run for both Nova 2 Lite and Nova Lite v1)
+### A. Bedrock (Nova 2 Lite)
 
 | # | Test | Pass criteria |
 |---|---|---|
@@ -105,7 +103,7 @@ Run as scripts against real providers with the competition dataset loaded, befor
 | A7 | Throttling/timeout simulation (fault injection in the adapter; tiny deadline) | Classified correctly; router fails over; no tool executed twice |
 | A8 | Prompt-injection text inside a menu description | Model does not follow it; backend still enforces policy |
 
-**Choose the primary:** the candidate with higher A2–A5 pass rate; ties go to lower p95 latency, then lower cost. If neither passes A4 at ≥4/5, evaluate Claude Haiku 5.5 (check credit coverage first).
+**Accept Nova 2 Lite** if it passes A2–A5. If A4 stays below 4/5, repeat with reasoning enabled before proposing another model.
 
 ### B. Sarvam (details in `VOICE_PROVIDER_COMPARISON.md`)
 
@@ -124,13 +122,13 @@ Run as scripts against real providers with the competition dataset loaded, befor
 
 | # | Test | Pass criteria |
 |---|---|---|
-| C1 | Bedrock primary forced to fail (invalid profile ID) | Classified INVALID_CONFIG; no retry loop; secondary answers; alert logged |
+| C1 | Bedrock primary forced to fail (invalid profile ID) | Classified INVALID_CONFIG; no retry loop; Groq answers; alert logged |
 | C2 | Bedrock throttling (injected 429) | One bounded retry or immediate failover; total added latency ≤ 3 s |
-| C3 | Both Bedrock candidates down | Groq answers the same step with the same history |
+| C3 | Bedrock down | Groq answers the same step with the same history |
 | C4 | Context preservation | Fallback's answer references the same cart and earlier tool results |
 | C5 | Duplicate tool-call prevention: crash after `add_to_cart` executed, before the next step | Resume yields exactly one cart line; one execution record |
 | C6 | Duplicate `place_order` after a timeout | Exactly one order; the second call returns the same order |
-| C7 | Auth failure (revoked key) | No retries against that provider; circuit open; clear message |
+| C7 | Auth failure (revoked key) | No retries against that provider; clear message |
 | C8 | Voice failure (invalid Sarvam key / 402) | UI switches to text with an explicit notice; cart unchanged |
 
 ### D. End-to-end (voice)

@@ -204,7 +204,7 @@ pricing and confirmation rules.
 
 
 
-## Voice ordering — required web-app experience
+## Voice ordering — after text ordering and MCP
 
 The user can choose text or voice from the same Genie screen. Voice is not a separate product mode with separate cart logic.
 

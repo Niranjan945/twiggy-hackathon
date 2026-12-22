@@ -4,22 +4,24 @@ AI food-ordering agent for the India AI Open competition (deadline in the brief:
 
 ## Current phase
 
-Foundation (approved 22 Dec 2026): workspace, database schema, dataset import, pricing calculator. **Do not start the commerce API, MCP tools, provider adapters, voice or UI features until the team approves the next phase.**
+Milestone 1, Foundation: complete locally; Neon has no tables yet. Migrating or importing into Neon needs the team's approval each time. **Do not start the commerce API, MCP tools, provider adapters, voice or UI features until the team approves the next phase.**
 
 ## Never change (competition contract)
 
 - MCP tool names: `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`.
 - Streamable HTTP MCP endpoint `/mcp` with bearer-token auth; `POST /api/eval/token` (diet, allergens, city, budget → `{"token"}`).
-- `place_order` needs a valid, unexpired, single-use confirmation ID from `preview_order`; explicit user approval first; extra confirmation above ₹2,000.
+- `place_order` needs a valid, unexpired, single-use confirmation ID from `preview_order`; explicit user approval first; extra confirmation above ₹2,000. Hard budgets are a separate limit on the full payable amount (TD-25).
 - User-owned carts/orders; backend-enforced allergen, diet and budget rules; order lifecycle `PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED` via the simulator; 25+ end-to-end evaluations.
 
 ## Architecture rules
 
 - One agent, one commerce system. Text, voice, web and MCP all use the same domain services and policy engine.
 - Models propose tool calls; backend code decides. Never trust a model's claim of success.
-- AI providers: Bedrock Nova primary, Groq `openai/gpt-oss-120b` text fallback, Sarvam for STT/TTS (see `AI_PROVIDER_ARCHITECTURE.md`). Provider SDKs are imported only inside adapters.
+- Text ordering and MCP come before voice (TD-27).
+- AI providers: Bedrock Nova 2 Lite primary, Groq `openai/gpt-oss-120b` text fallback, Sarvam for STT/TTS (see `AI_PROVIDER_ARCHITECTURE.md`). Provider SDKs are imported only inside adapters.
 - Failover is per model step; tools run only after a complete, validated step and are recorded with idempotency keys (`AI_FAILOVER_STRATEGY.md`). Never retry auth/config errors in a loop. Never pretend voice works when it doesn't.
-- Money in integer paise. PostgreSQL transactions for cart/order operations.
+- Money in integer paise. PostgreSQL transactions for cart/order operations. The database clock (`now()`) sets `consumed_at`.
+- One restaurant per cart: set `cart.restaurant_id` before adding items; `cart_item.restaurant_id` must match it and the dish.
 
 ## Stack
 
@@ -33,7 +35,7 @@ Next.js with AI Elements (not the Vercel Chatbot starter) · Better Auth · Fast
 
 ## Pricing and savings
 
-- Evaluator mode (dataset prices, ₹0 fees, no offers) is mandatory for `/api/eval/token` accounts. Never read the pricing mode from a request or model output.
+- Evaluator mode (dataset prices, ₹0 fees, no offers) is mandatory for `/api/eval/token` accounts. Never read the pricing mode or account type from a request or model output.
 - Diet and allergen filters run before savings. Cashback and gift cards never count as discounts. See `10_SMART_SAVINGS.md`.
 
 ## Data
@@ -42,6 +44,11 @@ Facts and gaps: `09_DATASET.md`. Use dish IDs, never names, in carts and orders.
 
 Competition dataset is in `DataSet/twiggy_genie_v1/` and is **not** committed (`DataSet/` and `zip-files(Extra)/` are gitignored). Inspect with DuckDB; never invent restaurants, items, prices or offers.
 
+## Commands
+
+`pnpm test` · `pnpm typecheck` · `pnpm build:web` · `pnpm db:generate`. See `README.md` for setup and database commands. `db:migrate` and `db:import` require `--target host/database`; never pass it without approval.
+
 ## Verification
 
-Check provider facts (model IDs, regions, prices, limits) against official docs before relying on them; the docs record what was verified on 22 Dec 2026 and what still needs a PoC.
+- Tests use in-memory PostgreSQL, which does not prove Neon compatibility. A skipped full-dataset test is not a pass.
+- Check provider facts (model IDs, regions, prices, limits) against official docs before relying on them; the docs record what was verified on 22 Dec 2026 and what still needs a PoC.

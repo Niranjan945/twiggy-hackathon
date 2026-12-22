@@ -2,13 +2,36 @@
 
 Each entry: decision, status, reason, consequences. Status is one of **Accepted**, **Proposed (needs PoC)** or **Superseded**. Newest first.
 
+## TD-29 — Migrations and imports name their target
+**Status:** Accepted. **Date:** 22 Dec 2026.
+`db:migrate` and `db:import` print the host and database the driver resolved and stop before connecting unless `--target host/database` names the same one. A variable's name or a branch label is never treated as proof of the target.
+
+## TD-28 — Chat and tool-execution tables come later
+**Status:** Accepted. **Date:** 22 Dec 2026.
+The first migration has no conversation or `tool_executions` tables. Both arrive in a second migration with the web agent, the first feature that writes them (TD-12, TD-14). MCP ordering does not need them: the database allows one order per confirmation and one per cart.
+
+## TD-27 — Text ordering and MCP before voice
+**Status:** Accepted. **Date:** 22 Dec 2026. Supersedes TD-01.
+Voice comes later, after text ordering works through MCP and the web app. Its design is unchanged: the same agent, tools and rules.
+
+## TD-26 — One percentage offer per order
+**Status:** Accepted. **Date:** 22 Dec 2026.
+With two capped percentages the total would depend on the order they are applied. One percentage and at most 10 offers let the calculator compare every valid combination exactly.
+
+## TD-25 — Hard budgets and the ₹2,000 rule are separate
+**Status:** Accepted. **Date:** 22 Dec 2026.
+- The budget given to `/api/eval/token` is a hard ceiling. In normal conversation a budget is a target unless the user says "under", "maximum" or "do not exceed".
+- Budgets are compared with the full payable amount. A hard budget is stored on the confirmation, and the database rejects a higher total.
+- Orders above ₹2,000 also need the additional approval. Neither rule replaces the other.
+- Sample request 5 (10 paneer biryanis, ₹400 budget) is therefore refused, and Genie's reply must explain both the budget and the ₹2,000 rule.
+
 ## TD-24 — Order approval needs a confirmation ID and a user action
 **Status:** Accepted. **Date:** 22 Dec 2026.
-A confirmation ID proves a preview happened, not that a person agreed. The web app requires an explicit approval action before `place_order` is called. The approval is recorded on the server against the confirmation.
+A confirmation ID proves a preview happened, not that a person agreed. The web app requires an explicit approval action before `place_order` is called. The approval is recorded on the server against the confirmation, with its source: `web` or `mcp_client`. External MCP clients must send an explicit approval signal; that does not prove a person approved.
 
 ## TD-23 — Pricing modes
 **Status:** Accepted. **Date:** 22 Dec 2026.
-Evaluator mode (dataset prices, ₹0 fees, no offers) is the default and is mandatory for every `/api/eval/token` account, enforced by a database constraint. Demo mode uses labelled simulated fees and offers. The mode is never read from a request or model output. See `10_SMART_SAVINGS.md`.
+Evaluator mode (dataset prices, ₹0 fees, no offers) is the default and is mandatory for every `/api/eval/token` account, enforced by a database constraint. The account type is set only by trusted server code; the constraint cannot stop that code from changing it. Demo mode uses labelled simulated fees and offers. The mode is never read from a request or model output. See `10_SMART_SAVINGS.md`.
 
 ## TD-22 — `is_open` decides order acceptance
 **Status:** Accepted. **Date:** 22 Dec 2026.
@@ -39,8 +62,8 @@ The orchestrator calls the model one step at a time and executes validated tool 
 Every mutating tool call writes a `tool_executions` row with a unique idempotency key before executing. `place_order` stays keyed by confirmation ID in the backend. Crashed executions are reconciled from domain state and never re-run blindly.
 
 ## TD-11 — Failover policy
-**Status:** Accepted (design); thresholds Proposed (needs PoC). **Date:** 22 Dec 2026.
-Error classification, per-candidate circuit breakers (in memory, single instance), bounded retries with jitter, and `retry-after` handling. Auth and config errors are never retried against the same provider. Refusals never trigger failover.
+**Status:** Accepted, as simplified by TD-19. **Date:** 22 Dec 2026.
+Error classification, at most one retry with jitter, and `retry-after` handling. Auth and config errors are never retried against the same provider. Refusals never trigger failover.
 
 ## TD-10 — Voice provider: Sarvam AI behind an adapter
 **Status:** Proposed (needs PoC). **Date:** 22 Dec 2026.
@@ -56,7 +79,7 @@ Production model with tool use. The free plan (8K tokens/min, 200K tokens/day) s
 
 ## TD-07 — Primary reasoning: Amazon Bedrock Nova
 **Status:** Proposed (needs PoC). **Date:** 22 Dec 2026.
-Primary candidate `global.amazon.nova-2-lite-v1:0`; secondary `apac.amazon.nova-lite-v1:0`; both called from ap-south-1 through the AI SDK Bedrock provider using the Converse API. The PoC picks the order. Escalation: Claude Haiku 5.5 via `in.anthropic.claude-haiku-5-5`, after confirming credit coverage. Supersedes the 22 Dec chat decisions to use the OpenAI API, then Google Gemini (no budget for OpenAI; AWS credits are now available).
+`global.amazon.nova-2-lite-v1:0`, called from ap-south-1 through the AI SDK Bedrock provider using the Converse API. It is the only Bedrock model in the design (TD-19). Escalation: Claude Haiku 5.5 via `in.anthropic.claude-haiku-5-5`, after confirming credit coverage. Supersedes the 22 Dec chat decisions to use the OpenAI API, then Google Gemini (no budget for OpenAI; AWS credits are now available).
 
 ## TD-06 — AWS authentication
 **Status:** Proposed (needs PoC). **Date:** 22 Dec 2026.
@@ -77,7 +100,7 @@ The eight MCP tool names (`search_restaurants`, `get_menu`, `add_to_cart`, `view
 **Status:** Accepted. Neon project `shiny-mountain-15155324` linked on 22 Dec 2026 (`neon.ts`, credentials in the gitignored `.env.local`).
 
 ## TD-01 — Voice is mandatory in Phase 1
-**Status:** Accepted (from the Phase 1 update in `01_PROJECT_PLAN.md`).
+**Status:** Superseded by TD-27.
 
 ## Open questions
 

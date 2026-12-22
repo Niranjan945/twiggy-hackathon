@@ -25,8 +25,8 @@ AI provider documents (added 22 December 2026):
 
 11. `AI_PROVIDER_ARCHITECTURE.md` --- provider responsibilities,
     verified model IDs/regions, AI router, interfaces, authentication.
-12. `AI_FAILOVER_STRATEGY.md` --- error classification, circuit
-    breakers, idempotent tool execution, voice failure policy and the
+12. `AI_FAILOVER_STRATEGY.md` --- error classification,
+    one fallback, idempotent tool execution, voice failure policy and the
     proof-of-concept test plan with pass/fail criteria.
 13. `VOICE_PROVIDER_COMPARISON.md` --- Sarvam vs Nova Sonic vs Groq
     Whisper; the Phase 1 voice pipeline.
@@ -34,12 +34,12 @@ AI provider documents (added 22 December 2026):
     per-order estimates and cost controls.
 15. `TECHNICAL_DECISIONS.md` --- decision log and open questions.
 
-Repository root: `CLAUDE.md` --- working rules for Claude Code.
+Repository root: `README.md` --- setup, commands and status;
+`CLAUDE.md` --- working rules for Claude Code.
 
-**Central strategy:** Phase 1 completes the core ordering journey
-through both text and voice. Advanced food intelligence and Smart
-Savings remain in the product vision but must not delay core ordering or
-the minimum voice experience.
+**Central strategy:** text ordering and MCP come first; voice follows
+once they work (TD-27). Advanced food intelligence and Smart
+Savings remain in the product vision but must not delay core ordering.
 
 **AI providers (proposed, pending proof of concept):** Amazon Bedrock
 Nova for reasoning and tool use, Groq `openai/gpt-oss-120b` as an

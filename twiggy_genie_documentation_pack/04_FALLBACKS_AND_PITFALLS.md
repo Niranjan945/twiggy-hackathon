@@ -125,8 +125,8 @@ claim inventory/offer/loyalty reversal if it was not actually performed.
 
   Vector database                     Defer
 
-  Voice                               Mandatory in Phase 1 (push-to-talk
-                                      via Sarvam); advanced polish later
+  Voice                               After text ordering and MCP
+                                      (push-to-talk via Sarvam)
 
   WhatsApp                            Later
 
@@ -162,7 +162,7 @@ confirmation for visual polish.
 
 ## Voice-agent risks and fallbacks
 
-Voice is mandatory in Phase 1, but it must not create a second commerce system.
+Voice comes after text ordering and MCP (TD-27), and it must not create a second commerce system.
 
 **Risks:** realtime audio can consume sprint time through streaming, browser permissions, session management and provider-specific behavior. Speech recognition can mishear dish names, quantities, allergens, addresses or negation (“no”). Voice-only confirmation can be ambiguous. Browser speech APIs vary.
 
@@ -170,7 +170,7 @@ Voice is mandatory in Phase 1, but it must not create a second commerce system.
 
 **Fallback:** push-to-talk audio → server-side speech-to-text → existing text agent/tool loop → text-to-speech. This preserves an end-to-end voice journey if full-duplex realtime is unstable. Do not make browser-native speech recognition the only implementation.
 
-Wake-word activation, background listening and advanced barge-in are optional polish. Voice input, spoken response and complete voice-driven ordering are mandatory.
+Wake-word activation, background listening and advanced barge-in are optional polish.
 
 **Provider-specific voice risks (Sarvam, 22 Dec 2026):** REST speech-to-text accepts at most 30 seconds per request (cap push-to-talk at 25 s); the ₹100 signup credit covers only about 20 voice orders, mostly spent on text-to-speech (keep spoken summaries short and cache fixed phrases); 402 means credits are exhausted. **Voice failure fallback:** switch to text with an explicit notice — never route audio to a text-only model and imply voice still works.
 
@@ -180,13 +180,13 @@ Full policy: `AI_FAILOVER_STRATEGY.md`. Costs: `PROVIDER_COST_MODEL.md`.
 
 | Risk | Mitigation | Fallback |
 |---|---|---|
-| Nova model is unreliable at multi-step tool calling | PoC A2–A5 with pass thresholds before committing; bounded steps; malformed-call repair (≤2) | Swap primary/secondary; escalate to Claude Haiku 5.5 only if credits cover it |
+| Nova model is unreliable at multi-step tool calling | PoC A2–A5 with pass thresholds before committing; bounded steps; malformed-call repair (≤2) | Try Nova 2 Lite with reasoning enabled; any other model needs a new decision |
 | Bedrock throttling or outage | Classified errors, one bounded retry | Groq (one fallback, TD-19) |
 | Duplicate order after a model timeout | Tools run only after a complete step; execution records with idempotency keys; confirmation-ID uniqueness | Reconcile from domain state; never re-run blindly |
 | Retry storm on bad credentials or model ID | Auth/config errors are never retried on the same provider; the provider is skipped for the rest of the turn | Next provider once, then an honest error |
 | Context lost on provider switch | Provider-neutral history in PostgreSQL; same bounded history for every candidate | — |
 | Groq free plan too small (8K tokens/min, 200K/day) | Treat as emergency fallback only | Honest "service busy" message; cart preserved |
-| AWS credits do not cover Bedrock or expire | Check eligible services and expiry before the PoC; AWS Budgets alerts; app-level daily caps | Lower-cost Nova Lite v1 as primary |
+| AWS credits do not cover Bedrock or expire | Check eligible services and expiry before the PoC; AWS Budgets alerts; app-level daily caps | Groq within its small free limits, stated honestly |
 | Cross-region routing sends data outside India | Disclose in README; test data only | — |
 | Model "shopping" after a refusal | Refusals never trigger failover | — |
 | Partial streamed output from a failed step | Discard it; show "retrying with backup model" | — |

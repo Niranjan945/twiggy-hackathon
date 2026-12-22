@@ -30,9 +30,8 @@
                                       bounded agent with an explicit
                                       step loop behind an AI router
 
-  Reasoning model provider            Amazon Bedrock Nova (primary
-                                      candidate Nova 2 Lite, secondary
-                                      Nova Lite v1) --- pending PoC
+  Reasoning model provider            Amazon Bedrock Nova 2 Lite ---
+                                      pending PoC
 
   Text fallback provider              Groq `openai/gpt-oss-120b`
 
@@ -90,10 +89,11 @@ service, return structured output. Do not duplicate business logic.
     currency and payable amount. Historical receipts must not change
     when menu prices change.
 -   Use PostgreSQL transactions for cart/order operations.
--   Cart: unique `(cart_id, item_id)`; transactionally update item and
+-   Cart: one restaurant per cart, enforced by foreign keys from each item
+    to both the cart and the dish. Unique `(cart_id, dish_id)`; transactionally update item and
     cart version. Invalidate confirmations tied to the old version.
--   Confirmation: bind user, cart ID/version, quote hash, total, expiry
-    and one-time status.
+-   Confirmation: bind user, cart ID/version, restaurant, address,
+    items, total, hard budget, approval method, expiry and one-time use.
 -   Order: unique confirmation ID; consume confirmation and create order
     atomically. Repeated placement returns the existing order rather
     than creating another.
@@ -101,8 +101,8 @@ service, return structured output. Do not duplicate business logic.
 ## Dataset import and search
 
 Inspect the competition ZIP with DuckDB: formats, schemas, nulls,
-duplicates, row counts and relationships. Stage/transform, bulk load
-with PostgreSQL `COPY`, reconcile counts, then create appropriate
+duplicates, row counts and relationships. Stage/transform, load
+in one transaction (3,120 rows need no `COPY`), reconcile counts, then create appropriate
 indexes and run `ANALYZE`. Do not silently truncate records or load the
 entire dataset into app memory.
 
@@ -136,9 +136,9 @@ the UI. The web app should use the same operations exposed through MCP.
 
 ### AI providers and router (added 22 December 2026)
 
--   The agent runs server-side in Next.js. An AI router picks a model
-    candidate per step: Bedrock `global.amazon.nova-2-lite-v1:0`, then
-    `apac.amazon.nova-lite-v1:0`, then Groq `openai/gpt-oss-120b`.
+-   The agent runs server-side in Next.js. An AI router picks the
+    model per step: Bedrock `global.amazon.nova-2-lite-v1:0`, then Groq
+    `openai/gpt-oss-120b` (TD-19).
 -   Packages (versions on npm, 22 Dec 2026): `ai` 7.1.17,
     `@ai-sdk/amazon-bedrock` 5.0.170, `@ai-sdk/groq` 4.0.101,
     `@modelcontextprotocol/server` 2.6.0 (v2 replaces
@@ -177,7 +177,7 @@ Capture correlation ID, safe user identifier, model
 latency/time-to-first-token, tool duration, DB duration, total turn,
 retries, error categories, token usage and estimated model cost, plus
 the provider and model that answered each step, failover events,
-circuit-breaker state changes, speech seconds and synthesized
+speech seconds and synthesized
 characters. Measure
 p50/p95/p99. Proposed targets to validate---not guarantees---are warm
 simple API/MCP p95 under \~500 ms and DB p95 around 100--150 ms. Load
@@ -201,8 +201,7 @@ test progressively at 1/5/10/25 users if feasible.
 
   n8n                                 Defer; explicit TypeScript services
 
-  WhatsApp, native mobile             Later (basic voice is mandatory in
-                                      Phase 1 --- see below)
+  WhatsApp, native mobile             Later
 
   Nova Sonic speech-to-speech         Phase 2 candidate only (no Telugu,
                                       not in Mumbai, outside the
@@ -217,9 +216,9 @@ test progressively at 1/5/10/25 users if feasible.
 
 
 
-## Voice agent — Phase 1 requirement
+## Voice agent — after text ordering and MCP
 
-Voice is a required app capability and a product differentiator, not a separate ordering system.
+Voice comes after text ordering and MCP work (TD-27). It is a product differentiator, not a separate ordering system.
 
 - Voice and text feed the same conversation/agent orchestration and same domain/MCP tools.
 - Put speech recognition, speech generation and any realtime speech-to-speech provider behind a small adapter.

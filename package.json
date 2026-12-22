@@ -1,6 +1,31 @@
 {
+  "name": "twiggy-genie",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "packageManager": "pnpm@12.30.1",
+  "scripts": {
+    "dev:api": "pnpm --filter @twiggy/api dev",
+    "dev:web": "pnpm --filter @twiggy/web dev",
+    "build:web": "pnpm --filter @twiggy/web build",
+    "typecheck": "pnpm -r typecheck",
+    "test": "vitest run",
+    "db:generate": "pnpm --filter @twiggy/db generate",
+    "db:inspect": "pnpm --filter @twiggy/db inspect-target",
+    "db:migrate": "pnpm --filter @twiggy/db migrate",
+    "db:import": "pnpm --filter @twiggy/db import-dataset",
+    "db:validate": "pnpm --filter @twiggy/db validate"
+  },
   "dependencies": {
     "@neon/config": "^1.18.2",
     "@neon/env": "^2.1.31"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "fast-check": "^5.0.1",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
   }
 }

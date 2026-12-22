@@ -1,6 +1,6 @@
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { allocatePayment, bestQuote, MAX_OFFERS, type Fee, type Offer } from "./index.ts";
+import { allocatePayment, bestQuote, FEE_KINDS, MAX_OFFERS, MAX_PAISE, type Fee, type Offer } from "./index.ts";
 
 const paise = (max: number) => fc.integer({ min: 0, max });
 const common = {
@@ -20,7 +20,7 @@ const offerArb = fc.oneof(
 const offersArb: fc.Arbitrary<Offer[]> = fc.array(offerArb, { maxLength: 6 })
   .map((list) => list.map((o, i) => ({ ...o, id: `o${i}` })));
 const feesArb: fc.Arbitrary<Fee[]> = fc.array(
-  fc.record({ kind: fc.constantFrom("delivery", "packaging", "tax"), amountPaise: paise(10_000) }), { maxLength: 4 },
+  fc.record({ kind: fc.constantFrom(...FEE_KINDS), amountPaise: paise(10_000) }), { maxLength: 4 },
 );
 const cartArb = fc.record({ subtotalPaise: paise(200_000), fees: feesArb, offers: offersArb });
 const demo = (subtotalPaise: number, offers: Offer[] = [], fees: Fee[] = []) =>
@@ -133,7 +133,7 @@ describe("properties", () => {
 });
 
 describe("examples", () => {
-  const fees = [{ kind: "delivery", amountPaise: 2_000 }, { kind: "packaging", amountPaise: 3_000 }];
+  const fees: Fee[] = [{ kind: "delivery", amountPaise: 2_000 }, { kind: "packaging", amountPaise: 3_000 }];
 
   it("Rs 300 food + Rs 50 fees - Rs 40 coupon - Rs 20 delivery = Rs 290", () => {
     const q = demo(30_000, [
@@ -185,6 +185,30 @@ describe("examples", () => {
 
   it("no offers means no savings", () => {
     expect(demo(20_000)).toMatchObject({ payablePaise: 20_000, discounts: [], futureBenefits: [] });
+  });
+
+  it("adds every supported kind of fee as a fixed amount", () => {
+    const all = FEE_KINDS.map((kind, i) => ({ kind, amountPaise: 1_000 + i }));
+    expect(demo(10_000, [], all)).toMatchObject({ fees: all, feesPaise: 4_006, payablePaise: 14_006 });
+  });
+
+  it("rejects fees and offers it cannot process instead of ignoring them", () => {
+    expect(() => demo(100, [], [{ kind: "tax", percentBps: 500 } as unknown as Fee])).toThrow(RangeError);
+    expect(() => demo(100, [], [{ kind: "Delivery", amountPaise: 1 } as unknown as Fee])).toThrow("Unsupported fee kind");
+    expect(() => demo(100, [{ id: "x", kind: "bogus" } as unknown as Offer])).toThrow("Unsupported offer kind");
+    expect(() => demo(100, [{ id: "x", kind: "percent_off" } as unknown as Offer])).toThrow(RangeError);
+    expect(() => demo(100, [{ id: "x", kind: "amount_off", amountPaise: -1 }])).toThrow(RangeError);
+  });
+
+  it("accepts money up to the limit and nothing above it", () => {
+    const tax = (amountPaise: number): Fee => ({ kind: "tax", amountPaise });
+    expect(demo(MAX_PAISE).payablePaise).toBe(MAX_PAISE);
+    expect(demo(MAX_PAISE - 1, [], [tax(1)]).payablePaise).toBe(MAX_PAISE);
+    expect(() => demo(MAX_PAISE + 1)).toThrow(RangeError);
+    expect(() => demo(MAX_PAISE, [], [tax(1)])).toThrow("subtotal with fees");
+    expect(() => demo(0, [], [tax(MAX_PAISE), tax(MAX_PAISE)])).toThrow("subtotal with fees");
+    expect(() => demo(100, [{ id: "x", kind: "amount_off", amountPaise: MAX_PAISE + 1 }])).toThrow(RangeError);
+    expect(() => bestQuote({ pricingMode: "evaluator", subtotalPaise: MAX_PAISE + 1 })).toThrow(RangeError);
   });
 
   it("rejects fractional money, too many offers and repeated ids", () => {

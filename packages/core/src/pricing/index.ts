@@ -12,7 +12,11 @@
 
 export type PricingMode = "evaluator" | "demo";
 
-export type Fee = { kind: string; amountPaise: number };
+/** Fixed amounts only. Percentage fees are not supported (TD-30). */
+export const FEE_KINDS = ["delivery", "packaging", "platform", "tax"] as const;
+export type Fee = { kind: (typeof FEE_KINDS)[number]; amountPaise: number };
+
+export const OFFER_KINDS = ["amount_off", "percent_off", "free_delivery", "cashback"] as const;
 
 export type Offer = {
   id: string;
@@ -42,7 +46,8 @@ export type Quote = {
 
 /** 2^10 combinations at most, so the search stays exact and fast. */
 export const MAX_OFFERS = 10;
-const MAX_PAISE = 1_000_000_000;
+/** Rs 1 crore. Limits every amount and total, so two of them still fit a PostgreSQL integer. */
+export const MAX_PAISE = 1_000_000_000;
 
 function assertPaise(value: number, name: string) {
   if (!Number.isSafeInteger(value) || value < 0 || value > MAX_PAISE) {
@@ -123,8 +128,13 @@ export function bestQuote(input: { pricingMode: PricingMode; subtotalPaise: numb
   const offers = input.offers ?? [];
   if (offers.length > MAX_OFFERS) throw new RangeError(`At most ${MAX_OFFERS} offers can be compared`);
   if (new Set(offers.map((o) => o.id)).size !== offers.length) throw new RangeError("Offer ids must be unique");
-  for (const fee of fees) assertPaise(fee.amountPaise, "fee");
+  for (const fee of fees) {
+    if (!FEE_KINDS.includes(fee.kind)) throw new RangeError(`Unsupported fee kind: ${fee.kind}`);
+    assertPaise(fee.amountPaise, "fee");
+  }
+  assertPaise(subtotalPaise + sum(fees), "subtotal with fees");
   for (const offer of offers) {
+    if (!OFFER_KINDS.includes(offer.kind)) throw new RangeError(`Unsupported offer kind: ${offer.kind}`);
     assertPaise(offer.minSubtotalPaise ?? 0, "minSubtotalPaise");
     if (offer.kind === "amount_off" || offer.kind === "cashback") assertPaise(offer.amountPaise, "amountPaise");
     if (offer.kind === "percent_off") {

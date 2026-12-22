@@ -38,7 +38,23 @@ deployable within the sprint.
 
 ## Provider selection
 
-Do not freeze a voice vendor before a short proof of concept. Compare: -
+**Update 22 December 2026:** Sarvam AI is the proposed provider —
+speech-to-text `saaras:v4` (modes `transcribe` and `codemix`),
+text-to-speech `bulbul:v4-flash` (alternative `bulbul:v3`) — for Indian
+English (`en-IN`), Hindi (`hi-IN`) and Telugu (`te-IN`). It is final
+only after the PoC in `AI_FAILOVER_STRATEGY.md` §9B passes. Nova 2
+Sonic was evaluated and deferred: it lists Hindi and Indian English but
+not Telugu, is not offered in Mumbai, and works outside the shared
+Converse tool loop. Full comparison, verified limits and pricing:
+`VOICE_PROVIDER_COMPARISON.md`.
+
+Implementation constraints from the Sarvam docs: at most 30 seconds of
+audio per REST transcription (push-to-talk capped at 25 s); at most
+2,500 characters per TTS request (spoken summaries ≤ 400); all calls are
+proxied server-side so the API key never reaches the browser; 402 means
+credits are exhausted → explicit switch to text.
+
+Original selection criteria, still used to judge the PoC. Compare: -
 Browser support and microphone permissions. - Indian English/accent
 transcription. - Food names, restaurant names, quantities and currency
 recognition. - Latency and interruption behavior. - Voice naturalness. -
@@ -102,3 +118,9 @@ Include voice cases in the 25+ evaluation suite.
     ownership rules.
 -   Provider failure does not corrupt cart/order state.
 -   Fallback path is documented and testable.
+-   Hindi and Telugu requests pass the PoC thresholds (≥8/10 clips),
+    and code-mixed English/Telugu passes ≥7/10.
+-   If voice fails (provider error, credits exhausted), the app says so
+    and offers text; it never implies voice still works.
+-   A model failover during a voice session keeps the same transcript,
+    cart and confirmation state.

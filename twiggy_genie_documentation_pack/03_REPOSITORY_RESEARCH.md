@@ -13,6 +13,36 @@ current code, versions and licenses before reuse.
 repository license clearly permits the intended use and notices are
 preserved.
 
+## Reuse matrix (revalidated 22 December 2026)
+
+Key code and licenses were read in seven repositories; the rest was checked
+through documentation and package data. Where this section and the older
+reviews below disagree, this section wins.
+
+| Subsystem | Candidate | License | Decision | Reason | Effort |
+|---|---|---|---|---|---|
+| MCP server | [MCP TypeScript SDK v2](https://github.com/modelcontextprotocol/typescript-sdk) | Apache-2.0/MIT | Adopt | Official stable line; Fastify adapter; serves older clients by default | S |
+| MCP testing | [Inspector](https://github.com/modelcontextprotocol/inspector) | Check file | Adopt | Development tool only | S |
+| Agent, streaming, MCP client | [Vercel AI SDK](https://github.com/vercel/ai) | Apache-2.0 | Adopt | Bedrock, Groq and MCP packages | S |
+| Chat UI, approval, mic | [AI Elements](https://github.com/vercel/ai-elements) | Apache-2.0 | Adapt | Mic must always record for Sarvam; it prefers browser speech recognition | S--M |
+| Full chat app | [Vercel Chatbot](https://github.com/vercel/chatbot) | Apache-2.0 | Learn | Brings its own auth, user table, Redis and editors | -- |
+| Login | [Better Auth](https://github.com/better-auth/better-auth) | MIT | Adopt | Fastify guide and bearer support | M |
+| Database, validation | Drizzle, Zod | Apache-2.0, MIT | Adopt | Already chosen | S |
+| Delivery distance | geolib | MIT | Adopt | Standard distance calculation | S |
+| Idempotency | [idempotency-api](https://github.com/heinsteinh/idempotency-api) | No license file | Learn | Good replay and lock states; keys are not separated by user | S |
+| Discounts | [OfferKit](https://github.com/offerkit/offerkit) | MIT | Adapt | See `10_SMART_SAVINGS.md` | S |
+| Order lifecycle | [Cuisine Fullstack](https://github.com/Neaz-mq/cuisine-fullstack) | All rights reserved | Learn | Copying is prohibited | -- |
+| Food agent | [Food Agent Swiggy](https://github.com/Nightfury2062/food-agent-swiggy) | None | Learn | Rechecks the live total before ordering; global session | -- |
+| Voice | Sarvam REST API | -- | Adopt API | npm package declares no license; two calls needed | S |
+| Evaluation | [tau2-bench](https://github.com/sierra-research/tau2-bench) | MIT | Learn | Score the final cart and order, not the wording | M |
+| Evaluation tools | promptfoo, Evalite | MIT | Reject for now | More than we need; Evalite is archived | -- |
+| Injection testing | [AgentDojo](https://github.com/ethz-spylab/agentdojo) | MIT | Learn | The dataset already has eight attacks | S |
+| Ranking | PostgreSQL filters plus weighted score | -- | Pattern | 3,000 dishes need no search engine | S |
+
+Written by us: dataset import, diet/allergen/budget rules, carts, previews,
+confirmations, order states, access tokens, tool definitions, model fallback,
+ranking weights and the evaluation runner.
+
 ## Deep reviews
 
 ### 1. Food Agent Swiggy

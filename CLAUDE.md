@@ -1,0 +1,47 @@
+# Twiggy Genie — instructions for Claude Code
+
+AI food-ordering agent for the India AI Open competition (deadline in the brief: 27 Dec 2026, 11:59 PM IST). Planning docs live in `twiggy_genie_documentation_pack/`; read `00_READ_ME.md` first. Decisions are logged in `TECHNICAL_DECISIONS.md`.
+
+## Current phase
+
+Foundation (approved 22 Dec 2026): workspace, database schema, dataset import, pricing calculator. **Do not start the commerce API, MCP tools, provider adapters, voice or UI features until the team approves the next phase.**
+
+## Never change (competition contract)
+
+- MCP tool names: `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`.
+- Streamable HTTP MCP endpoint `/mcp` with bearer-token auth; `POST /api/eval/token` (diet, allergens, city, budget → `{"token"}`).
+- `place_order` needs a valid, unexpired, single-use confirmation ID from `preview_order`; explicit user approval first; extra confirmation above ₹2,000.
+- User-owned carts/orders; backend-enforced allergen, diet and budget rules; order lifecycle `PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED` via the simulator; 25+ end-to-end evaluations.
+
+## Architecture rules
+
+- One agent, one commerce system. Text, voice, web and MCP all use the same domain services and policy engine.
+- Models propose tool calls; backend code decides. Never trust a model's claim of success.
+- AI providers: Bedrock Nova primary, Groq `openai/gpt-oss-120b` text fallback, Sarvam for STT/TTS (see `AI_PROVIDER_ARCHITECTURE.md`). Provider SDKs are imported only inside adapters.
+- Failover is per model step; tools run only after a complete, validated step and are recorded with idempotency keys (`AI_FAILOVER_STRATEGY.md`). Never retry auth/config errors in a loop. Never pretend voice works when it doesn't.
+- Money in integer paise. PostgreSQL transactions for cart/order operations.
+
+## Stack
+
+Next.js with AI Elements (not the Vercel Chatbot starter) · Better Auth · Fastify + TypeScript · PostgreSQL on Neon + Drizzle · Vercel AI SDK (`ai` 7.x) · official MCP TypeScript SDK v2 · Zod · Vitest/Playwright/MCP Inspector · DuckDB for dataset staging · pnpm workspaces.
+
+## Secrets
+
+- Never print, log or commit secrets. `.env`, `.env.*` (except `.env.example`), `.env.local` and `.neon` are gitignored.
+- Neon credentials are in `.env.local` (written by `neon init`). App keys (`AWS_*`, `GROQ_API_KEY`, `SARVAM_API_KEY`) go in `.env`, pasted by the user — never ask for them in chat.
+- All provider calls are server-side; no keys in browser code.
+
+## Pricing and savings
+
+- Evaluator mode (dataset prices, ₹0 fees, no offers) is mandatory for `/api/eval/token` accounts. Never read the pricing mode from a request or model output.
+- Diet and allergen filters run before savings. Cashback and gift cards never count as discounts. See `10_SMART_SAVINGS.md`.
+
+## Data
+
+Facts and gaps: `09_DATASET.md`. Use dish IDs, never names, in carts and orders. `is_open` alone decides order acceptance.
+
+Competition dataset is in `DataSet/twiggy_genie_v1/` and is **not** committed (`DataSet/` and `zip-files(Extra)/` are gitignored). Inspect with DuckDB; never invent restaurants, items, prices or offers.
+
+## Verification
+
+Check provider facts (model IDs, regions, prices, limits) against official docs before relying on them; the docs record what was verified on 22 Dec 2026 and what still needs a PoC.

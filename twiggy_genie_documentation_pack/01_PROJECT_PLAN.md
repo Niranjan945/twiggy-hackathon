@@ -2,8 +2,9 @@
 
 **Competition:** India AI Open, AccioJob Round 2\
 **Deadline stated in the brief:** 27 December 2026, 11:59 PM IST\
-**Repository decision:** create a fresh public `twiggy-genie` repository
-using "Use this template" from the Vercel Chatbot starter, not a fork.
+**Repository decision (updated 22 December 2026):** keep the existing
+`twiggy-hackathon` repository and its history. Rename it and make it public
+only before submission, after a secrets check.
 
 ## Executive decision
 
@@ -66,7 +67,9 @@ user/payment eligibility, applicability, caps and stacking. Ask
 permission before applying. Verify the result, recalculate, show
 original/new totals, then request separate final order confirmation.
 Cashback is not an immediate discount. If no provider integration
-exists, label demo offers as simulated.
+exists, label demo offers as simulated. The full vision (gift
+cards, coupons, bank offers, cashback, memberships), pricing modes and
+phasing are in `10_SMART_SAVINGS.md`; live integrations are deferred.
 
 ### Phase 4 --- optional enhancements
 
@@ -120,7 +123,9 @@ Never silently increase the limit.
 
 **Quality evidence:** restaurant reputation, dish-specific evidence and
 delivery experience are separate. Dataset ratings do not prove a
-particular dish is excellent. If dish-level evidence is absent, say so.
+particular dish is excellent. The dataset does include dish-level ratings,
+which may be quoted as dataset ratings; it has no review counts or review
+text, so never imply how many people rated a dish.
 
 ## Architecture decisions
 
@@ -176,9 +181,11 @@ README/architecture are accurate; deployment works externally.
 ## Scope guard
 
 Do not let Redis, Kafka, Elasticsearch, Kubernetes, microservices,
-LangGraph, CrewAI, vector databases, voice, WhatsApp, payments or real
-offer integrations delay Phase 1. A smaller complete system beats a
-large unfinished one.
+LangGraph, CrewAI, vector databases, WhatsApp, payments or real offer
+integrations delay Phase 1. (Basic voice is no longer in this list: it
+is a mandatory Phase 1 capability — see below. Advanced voice polish
+still must not delay the core.) A smaller complete system beats a large
+unfinished one.
 
 
 
@@ -197,3 +204,20 @@ Minimum voice scope:
 Preferred: low-latency streaming/realtime voice with interruption support, if a short technical spike proves it reliable. Fallback: push-to-talk audio → server-side speech-to-text → existing agent/tool loop → text-to-speech. Do not build a separate voice-only agent or ordering backend.
 
 The Phase 1 acceptance test now includes completing the ordering journey by both text and voice. Phase 2 is deeper food intelligence and advanced voice polish (wake-word/always-listening/full-duplex improvements), not basic voice capability.
+
+## Phase 1 update — AI providers and failover (22 December 2026)
+
+Proposed providers, to be confirmed by a Day 1–2 proof of concept (details in `AI_PROVIDER_ARCHITECTURE.md`):
+
+- **Reasoning and tool use:** Amazon Bedrock Nova — primary candidate `global.amazon.nova-2-lite-v1:0`, secondary `apac.amazon.nova-lite-v1:0`, called from `ap-south-1` through the Vercel AI SDK Bedrock provider.
+- **Emergency text fallback:** Groq `openai/gpt-oss-120b` (free plan is very small).
+- **Voice:** Sarvam AI — `saaras:v4` speech-to-text and `bulbul:v4-flash` text-to-speech for Indian English, Hindi and Telugu.
+
+Rules that come with this decision:
+
+- One agent and one commerce system for every provider and for text and voice. Provider code stays inside adapters.
+- Failover happens per model step. Tools run only after a complete, validated model step and are recorded with idempotency keys; `place_order` stays protected by the single-use confirmation ID (`AI_FAILOVER_STRATEGY.md`).
+- Failover never changes user identity or cart ownership, never retries authentication errors in a loop, and never pretends voice still works — if voice fails, the app offers text explicitly.
+- Cost is tracked per conversation, per completed order and per evaluation run, with app-enforced caps (`PROVIDER_COST_MODEL.md`). The project is credit-funded, not free.
+
+Additional definition-of-done items: the provider PoC passes its pass/fail criteria; the failover tests in `AI_FAILOVER_STRATEGY.md` §9C pass, including duplicate-order prevention after a model timeout; the README reports provider, model IDs and cost per completed order.

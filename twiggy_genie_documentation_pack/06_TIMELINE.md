@@ -11,8 +11,8 @@ cutting security, order correctness or evaluation work.
 
 ## Day 1 --- 22 December: foundation and dataset proof
 
--   Create fresh public `twiggy-genie` repo from Vercel Chatbot starter
-    using "Use this template", not fork.
+-   Keep the existing private repository; rename and publish it at
+    submission.
 -   Set up VS Code, Claude Code CLI, Git Bash, Node, pnpm and Git.
 -   Download and inspect the competition ZIP with DuckDB.
 -   Confirm formats, schemas, row counts, nulls, duplicates and
@@ -138,3 +138,21 @@ proves it.
 **Day 5:** test food-name/quantity transcription, transcript correction, “no/cancel”, network loss, microphone denial and confirmation safety. Include representative voice cases in the 25+ evaluation suite.
 
 P0 now includes a working voice path: push-to-talk + visible transcript + spoken response + same ordering tools. Defer wake-word/always-listening and advanced full-duplex polish if necessary, not basic voice ordering.
+
+## AI provider addition to the sprint plan (22 December 2026)
+
+**Day 1 (22 Dec):** check that the AWS credits cover Bedrock, and their expiry. Create keys (AWS PoC credentials, Groq, Sarvam) and store them in `.env`, never in chat or Git. Run Bedrock PoC A1–A3 for both Nova candidates and Sarvam PoC B1–B3 with a handful of recorded clips. These must not block dataset inspection.
+
+**Day 2 (23 Dec):** finish PoC A4–A8 and B4–B8; **choose the primary model** using the criteria in `AI_FAILOVER_STRATEGY.md` §9A. Build the router with the primary and secondary Bedrock candidates and the error classifier. Add the `tool_executions` table with the commerce schema.
+
+**Day 3 (24 Dec):** connect the router to the explicit step loop and the MCP tools; add the one-step Groq fallback, bounded retries and app-level cost caps.
+
+**Day 4 (25 Dec):** voice proxy routes (`/api/voice/stt`, `/api/voice/tts`) and the end-to-end voice journey; deploy with production credentials (OIDC or least-privilege IAM user).
+
+**Day 5 (26 Dec):** failover tests C1–C8 and voice end-to-end tests D1–D6 inside the 25+ evaluation suite; report cost per completed order and per evaluation run.
+
+**Priority ladder additions:**
+
+- **P0:** Bedrock primary model with tool calling; error classification; idempotent tool execution; honest failure messages; Sarvam push-to-talk STT/TTS; text fallback when voice fails; cost caps.
+- **P1:** Groq fallback; cost dashboard in the README.
+- **P2:** realtime streaming voice, barge-in polish, an alternative STT adapter, Nova Sonic evaluation.

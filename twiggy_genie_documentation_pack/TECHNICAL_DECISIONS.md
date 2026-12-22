@@ -1,0 +1,88 @@
+# Twiggy Genie — Technical Decisions Log
+
+Each entry: decision, status, reason, consequences. Status is one of **Accepted**, **Proposed (needs PoC)** or **Superseded**. Newest first.
+
+## TD-24 — Order approval needs a confirmation ID and a user action
+**Status:** Accepted. **Date:** 22 Dec 2026.
+A confirmation ID proves a preview happened, not that a person agreed. The web app requires an explicit approval action before `place_order` is called. The approval is recorded on the server against the confirmation.
+
+## TD-23 — Pricing modes
+**Status:** Accepted. **Date:** 22 Dec 2026.
+Evaluator mode (dataset prices, ₹0 fees, no offers) is the default and is mandatory for every `/api/eval/token` account, enforced by a database constraint. Demo mode uses labelled simulated fees and offers. The mode is never read from a request or model output. See `10_SMART_SAVINGS.md`.
+
+## TD-22 — `is_open` decides order acceptance
+**Status:** Accepted. **Date:** 22 Dec 2026.
+`open_hours` is display-only, so evaluation at night does not find every restaurant closed.
+
+## TD-21 — Order status calculated from timestamps
+**Status:** Accepted. **Date:** 22 Dec 2026.
+The simulator derives status from the order time instead of a background timer, so it survives server sleep and restarts.
+
+## TD-20 — Frontend, login and MCP versions
+**Status:** Accepted. **Date:** 22 Dec 2026.
+A small Next.js app with AI Elements instead of the Vercel Chatbot starter; Better Auth for login; MCP TypeScript SDK v2. SDK v1 fixes are only promised for about six months after July 2026, which ends before our 31 January availability date.
+
+## TD-19 — Simplified failover
+**Status:** Accepted. **Date:** 22 Dec 2026. Supersedes the circuit-breaker part of TD-11 and the three-candidate order in TD-07.
+One primary (Nova 2 Lite) and one fallback (Groq) per model step. Error classification, deadlines, at most one retry and idempotent tool execution stay. No circuit breakers or health windows.
+
+## TD-14 — Provider-neutral conversation storage via AI SDK message format
+**Status:** Accepted. **Date:** 22 Dec 2026.
+Store conversation history as AI SDK `ModelMessage` records in PostgreSQL. Any model candidate can continue a conversation. No custom message schema.
+
+## TD-13 — Explicit step loop instead of a single-model agent loop
+**Status:** Accepted. **Date:** 22 Dec 2026.
+The orchestrator calls the model one step at a time and executes validated tool calls itself, so the router can switch candidates between steps. Bounds: 8 steps per turn, 800 output tokens per step. See `AI_FAILOVER_STRATEGY.md` §2.
+
+## TD-12 — Tool execution records and idempotency keys
+**Status:** Accepted. **Date:** 22 Dec 2026.
+Every mutating tool call writes a `tool_executions` row with a unique idempotency key before executing. `place_order` stays keyed by confirmation ID in the backend. Crashed executions are reconciled from domain state and never re-run blindly.
+
+## TD-11 — Failover policy
+**Status:** Accepted (design); thresholds Proposed (needs PoC). **Date:** 22 Dec 2026.
+Error classification, per-candidate circuit breakers (in memory, single instance), bounded retries with jitter, and `retry-after` handling. Auth and config errors are never retried against the same provider. Refusals never trigger failover.
+
+## TD-10 — Voice provider: Sarvam AI behind an adapter
+**Status:** Proposed (needs PoC). **Date:** 22 Dec 2026.
+STT `saaras:v4`, TTS `bulbul:v4-flash` (fallback voice model `bulbul:v3`). Covers en-IN, hi-IN and te-IN for input and output. All calls are proxied server-side. If voice fails, the app switches to text with an explicit notice; there is no silent downgrade. Supersedes the "provider not frozen" wording in `08_VOICE_AGENT_PLAN.md`.
+
+## TD-09 — Nova Sonic not used in Phase 1
+**Status:** Accepted. **Date:** 22 Dec 2026.
+Nova 2 Sonic lacks Telugu, is not offered in Mumbai and uses a bidirectional stream API outside the Converse/AI SDK loop. Revisit in Phase 2 for English/Hindi only.
+
+## TD-08 — External text fallback: Groq `openai/gpt-oss-120b`
+**Status:** Accepted (emergency fallback). **Date:** 22 Dec 2026.
+Production model with tool use. The free plan (8K tokens/min, 200K tokens/day) supports only a degraded, low-volume fallback. Avoid Llama models listed as shut down on 16 Aug 2026.
+
+## TD-07 — Primary reasoning: Amazon Bedrock Nova
+**Status:** Proposed (needs PoC). **Date:** 22 Dec 2026.
+Primary candidate `global.amazon.nova-2-lite-v1:0`; secondary `apac.amazon.nova-lite-v1:0`; both called from ap-south-1 through the AI SDK Bedrock provider using the Converse API. The PoC picks the order. Escalation: Claude Haiku 5.5 via `in.anthropic.claude-haiku-5-5`, after confirming credit coverage. Supersedes the 22 Dec chat decisions to use the OpenAI API, then Google Gemini (no budget for OpenAI; AWS credits are now available).
+
+## TD-06 — AWS authentication
+**Status:** Proposed (needs PoC). **Date:** 22 Dec 2026.
+Preferred: Vercel OIDC federation to an IAM role. Fallback: a least-privilege IAM user (`bedrock:InvokeModel*` on the chosen model and profile ARNs in all destination regions) with keys in host secrets. Bedrock API keys are for the PoC only. No AWS keys in the browser or the repository.
+
+## TD-05 — Cost controls are app-enforced
+**Status:** Accepted. **Date:** 22 Dec 2026.
+Daily spend caps, per-user step limits, bounded history and output, and TTS character caps live in our database and code, not only in provider dashboards. See `PROVIDER_COST_MODEL.md`.
+
+## TD-04 — Competition contract is immutable
+**Status:** Accepted.
+The eight MCP tool names (`search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`), Streamable HTTP `/mcp`, bearer auth, `POST /api/eval/token`, expiring single-use confirmation IDs, user-owned carts and orders, backend-enforced allergen/diet/budget rules, the order lifecycle simulator and the 25+ evaluation scenarios are fixed. No provider decision may change them.
+
+## TD-03 — Modular monolith, one agent
+**Status:** Accepted (from `02_TECH_STACK.md`).
+
+## TD-02 — Database: Neon PostgreSQL + Drizzle
+**Status:** Accepted. Neon project `shiny-mountain-15155324` linked on 22 Dec 2026 (`neon.ts`, credentials in the gitignored `.env.local`).
+
+## TD-01 — Voice is mandatory in Phase 1
+**Status:** Accepted (from the Phase 1 update in `01_PROJECT_PLAN.md`).
+
+## Open questions
+
+1. ~~Do the AWS credits cover Bedrock?~~ **Resolved 22 Dec 2026:** US$100 AWS Free Tier credit, valid until 12 Dec 2027; Bedrock is eligible. Remaining: confirm whether the account is on the Free or Paid plan, and whether the Free plan allows the cross-region inference profiles both Nova candidates need (PoC A1). Claude on Bedrock (Marketplace) is likely unavailable on the Free plan, so the Haiku escalation in TD-07 is unlikely to be usable.
+2. Backend hosting: Railway has no lasting free plan and the team cannot pay for hosting. Options: Railway trial credit, Render free plan (cold starts), or serving the API from Vercel functions. Decide before Day 4.
+3. ~~Repository~~ **Resolved 22 Dec 2026:** keep this repository; rename it and make it public at submission.
+4. ~~Package manager~~ **Resolved 22 Dec 2026:** pnpm workspaces.
+5. Does Vercel OIDC federation to AWS work for the deployed agent route? (PoC)

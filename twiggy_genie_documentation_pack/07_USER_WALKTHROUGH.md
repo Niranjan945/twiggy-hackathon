@@ -28,7 +28,8 @@ It must not automatically choose the cheapest restaurant. If user says
 price no problem", quality evidence becomes more important, but hard
 restrictions still apply.
 
-Restaurant ratings are not proof that a specific dish is excellent. If
+Restaurant ratings are not proof that a specific dish is excellent. The
+dataset also has dish ratings, but no review counts. If
 dish-level evidence is absent, say so. Do not invent ingredients, review
 counts, availability or ETA.
 
@@ -224,3 +225,22 @@ Read back critical details such as dish, quantity and payable total. If recognit
 Minimum Phase 1 voice: push-to-talk, speech-to-text, visible/correctable transcript, spoken response, tool-driven ordering and explicit checkout confirmation. Preferred enhancement is low-latency streaming voice with interruption support if proven feasible.
 
 Fallback: audio capture → server-side transcription → existing text agent/tool loop → text-to-speech.
+
+### Languages and what the user sees (added 22 December 2026)
+
+- The user can speak Indian English, Hindi or Telugu, or mix English with Hindi or Telugu. The transcript appears in an editable box before anything is sent.
+- Genie replies on screen in full and speaks a short summary in the same language: dish, quantity and payable total whenever the cart changed or a preview exists. Long lists are shown, not read out.
+- Push-to-talk records for at most 25 seconds, with a visible countdown. Pressing the mic again stops Genie speaking.
+- States are always visible: Listening, Processing, Speaking, Stopped, Error.
+
+### When a provider has a problem
+
+| Situation | What Genie shows or says |
+|---|---|
+| Speech recognition unavailable (provider error or credits exhausted) | "Voice input is unavailable right now. Please type your request." The text box stays active; the cart is unchanged. |
+| Speech output unavailable | The text reply appears with "Audio unavailable". Genie never claims it spoke. |
+| Main AI model slow or unavailable | "Retrying with backup model…" appears briefly; the conversation and cart continue as before. |
+| Every AI model unavailable | "I couldn't reach the assistant service. Your cart is unchanged." No order action is taken. |
+| Daily usage limit reached | "The assistant has reached today's usage limit. Your cart is saved." |
+
+A switch between AI models never changes the signed-in user, the cart, the confirmation rules or the need for explicit approval.

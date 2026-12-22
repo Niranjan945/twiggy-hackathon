@@ -47,9 +47,12 @@ get good value, and never places an order without your approval."
 ## Non-goals for Phase 1
 
 Not a complete food-delivery marketplace; no guaranteed live fleet GPS,
-real payment collection, guaranteed live reviews, live dish ratings,
-bank/coupon/gift-card integration without provider access, voice,
-WhatsApp or native mobile app. No microservices, Kubernetes, Kafka,
+real payment collection, guaranteed live reviews, live dish ratings
+(the dataset's static dish ratings are used),
+bank/coupon/gift-card integration without provider access, wake-word or
+always-listening voice, WhatsApp or native mobile app. (Basic
+push-to-talk voice ordering is a Phase 1 goal --- see the voice section
+below.) No microservices, Kubernetes, Kafka,
 complex multi-agent system or vector database.
 
 ## Product rules
@@ -68,14 +71,22 @@ budget, total-payable budget, preferred spend and absolute maximum
 distinct. Never silently increase the limit.
 
 **Evidence:** restaurant reputation, dish evidence and delivery
-experience are separate. If dish-level evidence is absent, say so. Do
+experience are separate. Dish ratings exist in the dataset, but review
+counts do not. If dish-level evidence is absent, say so. Do
 not fabricate ratings, review counts, ingredients or popularity.
 
 **Allergen uncertainty:** missing allergen information is not proof of
 safety. Ask or exclude according to policy; never guarantee safety
 without evidence.
 
+## Supported diets
+
+`veg`, `eggetarian`, `jain` and `nonveg`. The mapping to dataset fields is in
+`09_DATASET.md`.
+
 ## Smart Savings vision
+
+Full design, pricing modes and phasing: `10_SMART_SAVINGS.md`.
 
 Do not immediately reject a preferred item just because it is slightly
 over budget. Investigate supported offer sources; validate minimum
@@ -147,6 +158,21 @@ offers without a source.
 
 Voice is mandatory in the Phase 1 web app because it is an intentional differentiator. Minimum scope is push-to-talk speech input, visible transcript, spoken response and complete tool-driven ordering. Voice is an interaction channel over the same Genie agent, MCP tools, cart and backend policy—not a separate agent or order implementation.
 
-Provider choice remains open until a short test compares browser compatibility, latency, Indian English/accent and food-name recognition, pricing and integration complexity. Prefer realtime streaming with interruption only if proven feasible. Fallback is audio capture → speech-to-text → existing text agent → text-to-speech.
+Proposed provider (22 Dec 2026): Sarvam AI for Indian English, Hindi and Telugu, confirmed or rejected by the PoC (browser compatibility, latency, accent and food-name recognition, pricing, integration complexity). Prefer realtime streaming with interruption only if proven feasible. Fallback is audio capture → speech-to-text → existing text agent → text-to-speech.
+
+## AI provider goals and assumptions (added 22 December 2026)
+
+**Goals:** the agent is not tied to one model provider; a provider outage degrades service honestly instead of breaking ordering safety; cost per completed order is measured and reported.
+
+**Assumptions (each must be checked):**
+
+- About US$100 of AWS credits exist **and** list Amazon Bedrock as an eligible service. Unverified until checked in AWS Billing; Marketplace-billed models (e.g. Claude on Bedrock) are likely not covered.
+- Nova 2 Lite or Nova Lite v1 is reliable enough for multi-step tool calling. Unverified until the PoC (`AI_FAILOVER_STRATEGY.md` §9A).
+- The Sarvam ₹100 signup credit is enough for the PoC, voice evaluation cases and the demo, not for wider use.
+- The Groq free plan is an emergency fallback, not capacity.
+- AWS credits do not pay for Sarvam or Groq.
+- Prices and limits were verified on 22 Dec 2026 and can change.
+
+**Non-assumptions:** the project is not free; trial credits are not permanent; Groq does not provide our speech features; a model's statement that an action succeeded is never treated as success.
 
 Voice must not bypass visible cart, price breakdown or explicit final order confirmation. Wake-word/always-listening and advanced full-duplex behavior are not guaranteed in Phase 1.

@@ -16,7 +16,8 @@ migration, dataset import and validation, pricing calculator, internal cart and
 order functions, API health and readiness, web placeholder. Still open from Day 1:
 
 -   Neon has no tables. The first migration and import wait for approval.
--   Simultaneous orders have not been tested on a real PostgreSQL server.
+-   Simultaneous orders and cart changes were tested on a disposable PostgreSQL
+    18.7 server on 22 December, but not on Neon.
 -   No restaurant or menu query is exposed through the API yet (Day 2).
 -   No model or voice provider has been called successfully yet.
 

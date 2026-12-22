@@ -119,13 +119,19 @@ describe("rules enforced by the database", () => {
     const total = (paise: number) => ({ subtotalPaise: paise, payablePaise: paise });
     let cartId: string;
 
+    const itemsFor = (subtotalPaise: number) => [{ dishId: "D0001", name: "x", unitPricePaise: subtotalPaise, quantity: 1 }];
     const confirm = async (over: Partial<Confirmation> = {}) => (await db.insert(schema.confirmation).values({
-      userId: "u1", cartId, cartVersion: 1, restaurantId: "R001", items: [], expiresAt: later, ...evaluatorAmounts, ...over,
+      userId: "u1", cartId, cartVersion: 1, restaurantId: "R001", items: itemsFor(over.subtotalPaise ?? 10_000), expiresAt: later, ...evaluatorAmounts, ...over,
     }).returning())[0]!;
     const orderFor = (confirmationId: string, over: Partial<typeof schema.order.$inferInsert> = {}) => ({
       userId: "u1", confirmationId, cartId, cartVersion: 1, restaurantId: "R001", placedAt: now, prepMinutes: 10, travelMinutes: 5, ...evaluatorAmounts, ...over,
     });
-    const place = (...args: Parameters<typeof orderFor>) => db.insert(schema.order).values(orderFor(...args));
+    const place = (...args: Parameters<typeof orderFor>) => db.transaction(async (tx) => {
+      const [placed] = await tx.insert(schema.order).values(orderFor(...args)).returning();
+      const { id: orderId, restaurantId, subtotalPaise } = placed!;
+      await tx.insert(schema.orderItem).values(itemsFor(subtotalPaise).map((item) => ({ ...item, orderId, restaurantId })));
+      return orderId;
+    });
 
     beforeAll(async () => {
       cartId = (await db.select().from(schema.cart).where(eq(schema.cart.userId, "u1")))[0]!.id;
@@ -208,15 +214,10 @@ describe("rules enforced by the database", () => {
 
     it("only hold dishes from the order's restaurant", async () => {
       const [other] = await db.insert(schema.cart).values({ userId: "u1", status: "ordered" }).returning();
-      const line = { dishId: "D0001", name: "x", unitPricePaise: 100, quantity: 1 };
-      const { id } = await confirm({ ...used, cartId: other!.id, items: [line] });
-      const orderId = await db.transaction(async (tx) => {
-        const [placed] = await tx.insert(schema.order).values(orderFor(id, { cartId: other!.id })).returning();
-        await tx.insert(schema.orderItem).values({ ...line, orderId: placed!.id, restaurantId: "R001" });
-        return placed!.id;
-      });
+      const { id } = await confirm({ ...used, cartId: other!.id });
+      const orderId = await place(id, { cartId: other!.id });
       const add = (dishId: string, restaurantId: string, over = {}) => db.insert(schema.orderItem)
-        .values({ ...line, orderId, dishId, restaurantId, ...over });
+        .values({ orderId, dishId, restaurantId, name: "x", unitPricePaise: 100, quantity: 1, ...over });
       await rejectedBy(add("D0003", "R002"), "order_item_order_restaurant");
       await rejectedBy(add("D0003", "R001"), "order_item_dish_restaurant");
       await rejectedBy(add("D0002", "R001", { quantity: 51 }), "order_item_values");

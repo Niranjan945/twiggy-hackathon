@@ -7,7 +7,7 @@ import * as schema from "./schema.ts";
 export type OrderingErrorCode =
   | "cart_not_found" | "dish_not_found" | "invalid_quantity" | "different_restaurant"
   | "confirmation_not_found" | "not_approved" | "high_value_not_approved" | "confirmation_expired" | "confirmation_used"
-  | "cart_changed" | "account_changed" | "price_changed" | "restaurant_closed" | "invalid_snapshot";
+  | "cart_changed" | "account_changed" | "price_changed" | "restaurant_closed" | "invalid_snapshot" | "invalid_travel_minutes";
 
 /** An expected refusal. Nothing was changed. */
 export class OrderingError extends Error {
@@ -79,12 +79,15 @@ const byDish = (a: { dishId: string }, b: { dishId: string }) => (a.dishId < b.d
  * If the cart, a price or the restaurant changed after approval, it refuses and
  * a new preview is needed. Repeating a successful call returns the same order.
  *
- * travelMinutes is the server's estimate, used only for tracking. Diet and
+ * travelMinutes is the server's estimate in whole minutes, used only for tracking. Diet and
  * allergen rules are not checked here: the preview must apply them.
  */
 export async function placeOrder(db: Db, input: { userId: string; confirmationId: string; travelMinutes: number }) {
   const { userId, confirmationId, travelMinutes } = input;
   const { cart, cartItem, confirmation, dish, order, orderItem, profile, restaurant } = schema;
+  if (!Number.isInteger(travelMinutes) || travelMinutes < 0 || travelMinutes > schema.MAX_TRAVEL_MINUTES) {
+    throw new OrderingError("invalid_travel_minutes");
+  }
   return db.transaction(async (tx) => {
     // Another user's confirmation looks the same as a missing one.
     const [approved] = await tx.select().from(confirmation)

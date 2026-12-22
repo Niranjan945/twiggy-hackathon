@@ -262,6 +262,9 @@ const amountChecks = (table: string, t: Record<"pricingMode" | "subtotalPaise" |
   check(`${table}_evaluator`, sql`${t.pricingMode} <> 'evaluator' or (${t.feesPaise} = 0 and ${t.discountPaise} = 0)`),
 ];
 
+/** One day. Far above any real delivery, and only there to catch bad input. */
+export const MAX_TRAVEL_MINUTES = 1_440;
+
 /** Orders above Rs 2,000 need the additional approval. */
 export const HIGH_VALUE_PAISE = 200_000;
 
@@ -299,6 +302,8 @@ export const confirmation = pgTable("confirmation", {
   ),
   index("confirmation_cart_idx").on(t.cartId),
   ...amountChecks("confirmation", t),
+  // Has items, each valid and listed once, that add up to the subtotal. The function is in drizzle/0002_snapshot_totals.sql.
+  check("confirmation_items_priced", sql`snapshot_is_priced(${t.items}, ${t.subtotalPaise})`),
   check("confirmation_hard_budget", sql`${t.hardBudgetPaise} is null or (${paiseBetween(t.hardBudgetPaise, 1)} and ${t.payablePaise} <= ${t.hardBudgetPaise})`),
   check("confirmation_approval_method", sql`(${t.approvedAt} is null) = (${t.approvedVia} is null)`),
   check("confirmation_used_before_expiry", sql`${t.consumedAt} is null or ${t.consumedAt} < ${t.expiresAt}`),
@@ -344,6 +349,7 @@ export const order = pgTable("order", {
   unique("order_id_restaurant").on(t.id, t.restaurantId),
   index("order_user_idx").on(t.userId, t.placedAt),
   ...amountChecks("order", t),
+  check("order_travel_minutes", sql`${t.travelMinutes} between 0 and ${sql.raw(String(MAX_TRAVEL_MINUTES))}`),
 ]);
 
 /** restaurantId must match both the order and the dish, as in cart_item. */

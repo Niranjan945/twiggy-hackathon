@@ -15,6 +15,13 @@
       "when": 1797964087222,
       "tag": "0001_order_integrity",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797965778883,
+      "tag": "0002_snapshot_totals",
+      "breakpoints": true
     }
   ]
 }

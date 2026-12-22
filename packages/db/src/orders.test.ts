@@ -172,9 +172,24 @@ describe("placeOrder", () => {
 
   it("undoes everything when creating the order fails", async () => {
     const id = await confirm();
-    await expect(place(id, { travelMinutes: 40_000 })).rejects.toThrow(); // too large for the column
+    await db.execute(sql`alter table "order" add constraint fail_here check (travel_minutes <> 77)`);
+    try {
+      await expect(place(id, { travelMinutes: 77 })).rejects.toMatchObject({ cause: { constraint: "fail_here" } });
+    } finally {
+      await db.execute(sql`alter table "order" drop constraint fail_here`);
+    }
     await nothingPlaced(id);
     expect(await place(id)).toMatchObject({ confirmationId: id });
+  });
+
+  it("accepts only whole travel minutes between 0 and one day", async () => {
+    const id = await confirm();
+    for (const travelMinutes of [-1, 1.5, NaN, Infinity, 1_441, 40_000, "15", null, undefined]) {
+      await refused(id, "invalid_travel_minutes", { travelMinutes });
+    }
+    expect(await place(id, { travelMinutes: 0 })).toMatchObject({ travelMinutes: 0 });
+    await newCart();
+    expect(await place(await confirm(), { travelMinutes: 1_440 })).toMatchObject({ travelMinutes: 1_440 });
   });
 
   it("refuses when the cart changed after the preview", async () => {
@@ -224,26 +239,40 @@ describe("placeOrder", () => {
     fees: fees.map((amountPaise) => ({ kind: "tax", label: "Tax", amountPaise, simulated: true })),
     discounts: discounts.map((amountPaise) => ({ offerId: "o", code: "o", amountPaise, simulated: true })), futureBenefits: [],
   });
-  it.each<[string, Partial<Confirmation>, OrderingErrorCode]>([
-    ["cart version", { cartVersion: 2 }, "cart_changed"],
-    ["restaurant", { restaurantId: "R2" }, "cart_changed"],
-    ["missing dish", { items: [line] }, "cart_changed"],
-    ["extra dish", { items: [...items, { ...line, dishId: "D3" }] }, "cart_changed"],
-    ["other dish", { items: [line, { ...items[0]!, dishId: "D3" }] }, "cart_changed"],
-    ["repeated dish", { items: [line, line] }, "cart_changed"],
-    ["quantity", { items: [items[0]!, { ...line, quantity: 1 }] }, "cart_changed"],
-    ["item price", { items: [items[0]!, { ...line, unitPricePaise: 1 }] }, "price_changed"],
-    ["item name", { items: [items[0]!, { ...line, name: "Other" }] }, "price_changed"],
-    ["no items", { items: [] }, "invalid_snapshot"],
-    ["subtotal", { subtotalPaise: 24_000, payablePaise: 26_000 }, "invalid_snapshot"],
-    ["fee total", { feesPaise: 2_000, payablePaise: 26_000 }, "invalid_snapshot"],
-    ["discount total", { discountPaise: 2_000, payablePaise: 26_000 }, "invalid_snapshot"],
-    ["one fee", { breakdown: breakdown([2_000, 999], [1_000]) }, "invalid_snapshot"],
-    ["one discount", { breakdown: breakdown([2_000, 1_000], [999]) }, "invalid_snapshot"],
-    ["negative fee", { breakdown: breakdown([4_000, -1_000], [1_000]) }, "invalid_snapshot"],
-    ["pricing mode", { pricingMode: "evaluator", feesPaise: 0, discountPaise: 0, payablePaise: 25_000, breakdown: breakdown([], []) }, "account_changed"],
-  ])("refuses a snapshot with a changed %s", async (_field, over, code) => {
-    await refused(await confirm(over), code);
+  // The database refuses most of these itself, so its rule is removed here to prove that placeOrder also checks.
+  describe("without the database's snapshot rule", () => {
+    let rule: string;
+    beforeAll(async () => {
+      const [found] = await db.select({ rule: sql<string>`pg_get_constraintdef(oid)` }).from(sql`pg_constraint`).where(sql`conname = 'confirmation_items_priced'`);
+      rule = found!.rule;
+      await db.execute(sql`alter table confirmation drop constraint confirmation_items_priced`);
+    });
+    afterAll(async () => {
+      await db.delete(schema.confirmation).where(sql`${schema.confirmation.consumedAt} is null`);
+      await db.execute(sql.raw(`alter table confirmation add constraint confirmation_items_priced ${rule}`));
+    });
+
+    it.each<[string, Partial<Confirmation>, OrderingErrorCode]>([
+      ["cart version", { cartVersion: 2 }, "cart_changed"],
+      ["restaurant", { restaurantId: "R2" }, "cart_changed"],
+      ["missing dish", { items: [line] }, "cart_changed"],
+      ["extra dish", { items: [...items, { ...line, dishId: "D3" }] }, "cart_changed"],
+      ["other dish", { items: [line, { ...items[0]!, dishId: "D3" }] }, "cart_changed"],
+      ["repeated dish", { items: [line, line] }, "cart_changed"],
+      ["quantity", { items: [items[0]!, { ...line, quantity: 1 }] }, "cart_changed"],
+      ["item price", { items: [items[0]!, { ...line, unitPricePaise: 1 }] }, "price_changed"],
+      ["item name", { items: [items[0]!, { ...line, name: "Other" }] }, "price_changed"],
+      ["no items", { items: [] }, "invalid_snapshot"],
+      ["subtotal", { subtotalPaise: 24_000, payablePaise: 26_000 }, "invalid_snapshot"],
+      ["fee total", { feesPaise: 2_000, payablePaise: 26_000 }, "invalid_snapshot"],
+      ["discount total", { discountPaise: 2_000, payablePaise: 26_000 }, "invalid_snapshot"],
+      ["one fee", { breakdown: breakdown([2_000, 999], [1_000]) }, "invalid_snapshot"],
+      ["one discount", { breakdown: breakdown([2_000, 1_000], [999]) }, "invalid_snapshot"],
+      ["negative fee", { breakdown: breakdown([4_000, -1_000], [1_000]) }, "invalid_snapshot"],
+      ["pricing mode", { pricingMode: "evaluator", feesPaise: 0, discountPaise: 0, payablePaise: 25_000, breakdown: breakdown([], []) }, "account_changed"],
+    ])("refuses a snapshot with a changed %s", async (_field, over, code) => {
+      await refused(await confirm(over), code);
+    });
   });
 
   it("holds evaluator accounts to their own budget", async () => {
@@ -256,6 +285,7 @@ describe("placeOrder", () => {
 });
 
 describe("direct SQL that bypasses placeOrder", () => {
+  const [two, one] = items as [typeof items[0], typeof items[0]];
   let orderId: string;
   let confirmationId: string;
   const state = async () => ({
@@ -291,6 +321,7 @@ describe("direct SQL that bypasses placeOrder", () => {
     ["changing the order's address", () => sql`update "order" set delivery_address = '221B' where id = ${orderId}`, "order_matches_snapshot"],
     ["removing the order's address", () => sql`update "order" set delivery_address = null where id = ${orderId}`, "order_matches_snapshot"],
     ["changing the order's breakdown", () => sql`update "order" set breakdown = '{}' where id = ${orderId}`, "order_matches_snapshot"],
+    ["making the travel time negative", () => sql`update "order" set travel_minutes = -1 where id = ${orderId}`, "order_travel_minutes"],
     ["changing the approved items", () => sql`update confirmation set items = '[]' where id = ${confirmationId}`, "confirmation_frozen_after_use"],
     ["changing the approved address", () => sql`update confirmation set delivery_address = '221B' where id = ${confirmationId}`, "confirmation_frozen_after_use"],
     ["deleting the confirmation", () => sql`delete from confirmation where id = ${confirmationId}`, "order_matches_confirmation"],
@@ -351,7 +382,6 @@ describe("direct SQL that bypasses placeOrder", () => {
   });
 
   it("cannot create an order that differs from the snapshot, and leaves nothing behind", async () => {
-    const [two, one] = items as [typeof items[0], typeof items[0]];
     const id = await confirm();
     for (const lines of [[], [one], [two], [two, one, { ...one, dishId: "D4" }], [two, { ...one, quantity: 1 }], [two, { ...one, unitPricePaise: 1 }]]) {
       await rejectedBy(insertOrder(id, lines), "order_matches_snapshot");
@@ -362,8 +392,38 @@ describe("direct SQL that bypasses placeOrder", () => {
     expect(await place(id)).toMatchObject({ confirmationId: id });
   });
 
+  it.each<[string, unknown]>([
+    ["no items", []],
+    ["a missing item", [one]],
+    ["an extra item", [...items, { ...one, dishId: "D4" }]],
+    ["a repeated item", [{ ...two, quantity: 1 }, { ...one, quantity: 1 }, { ...one, quantity: 1 }]],
+    ["another quantity", [two, { ...one, quantity: 1 }]],
+    ["another price", [two, { ...one, unitPricePaise: 1 }]],
+    ["a price of 0", [{ ...two, unitPricePaise: 0 }, { ...one, unitPricePaise: 12_500 }]],
+    ["a negative price", [{ ...two, unitPricePaise: -5_000 }, { ...one, unitPricePaise: 15_000 }]],
+    ["a quantity of 0", [{ ...two, quantity: 0 }, { ...one, unitPricePaise: 12_500 }]],
+    ["a quantity of 51", [{ ...two, unitPricePaise: 500, quantity: 51 }]],
+    ["no price", [...items, { dishId: "D4", name: "Four", quantity: 1 }]],
+    ["no quantity", [...items, { dishId: "D4", name: "Four", unitPricePaise: 100 }]],
+    ["no dish", [two, { ...one, dishId: undefined }]],
+    ["no name", [two, { ...one, name: undefined }]],
+    ["an item that is null", [...items, null]],
+  ])("cannot approve a snapshot with %s", async (_name, snapshot) => {
+    const bad = snapshot as typeof items;
+    await rejectedBy(confirm({ items: bad }), "confirmation_items_priced");
+    const id = await confirm();
+    await rejectedBy(db.update(schema.confirmation).set({ items: bad }).where(eq(schema.confirmation.id, id)).execute(), "confirmation_items_priced");
+    expect(await place(id)).toMatchObject({ confirmationId: id });
+  });
+
+  it("cannot approve a subtotal that differs from the items, or a snapshot that is not a list", async () => {
+    await rejectedBy(confirm({ subtotalPaise: 100, payablePaise: 2_100 }), "confirmation_items_priced");
+    await rejectedBy(confirm({ subtotalPaise: 25_001, payablePaise: 27_001 }), "confirmation_items_priced");
+    for (const items of [{}, "x", 1, null]) await expect(confirm({ items: items as never })).rejects.toThrow();
+  });
+
   it("still allows a matching order, edits before use, cancelling and deleting a user", async () => {
-    confirmationId = await confirm({ items: [] });
+    confirmationId = await confirm({ items: [{ ...two, quantity: 5 }] });
     await db.update(schema.confirmation).set({ items }).where(eq(schema.confirmation.id, confirmationId));
     orderId = await insertOrder(confirmationId, items);
     expect((await state()).items).toHaveLength(2);
@@ -416,7 +476,7 @@ describe(serverUrl ? "simultaneous calls" : "simultaneous calls (in memory they 
     for (const orderFirst of [true, false]) {
       await newCart();
       const id = await confirm();
-      const edit = () => db.update(schema.confirmation).set({ items: [items[0]!] }).where(eq(schema.confirmation.id, id)).execute();
+      const edit = () => db.update(schema.confirmation).set({ items: [items[0]!, { ...items[1]!, name: "Edited" }] }).where(eq(schema.confirmation.id, id)).execute();
       const { done } = await settle(orderFirst ? [place(id), edit()] : [edit(), place(id)]);
       expect(done).toHaveLength(1);
       const [order] = await orders();

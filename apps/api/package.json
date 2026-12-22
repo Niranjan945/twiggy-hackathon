@@ -1,0 +1,15 @@
+{
+  "name": "@twiggy/api",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node --env-file-if-exists=../../.env.local --watch src/server.ts",
+    "start": "node --env-file-if-exists=../../.env.local src/server.ts",
+    "typecheck": "tsc -p ."
+  },
+  "dependencies": {
+    "@twiggy/db": "workspace:*",
+    "fastify": "^5.12.10"
+  }
+}

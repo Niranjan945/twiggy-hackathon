@@ -37,6 +37,7 @@ beforeAll(async () => {
   await db.insert(schema.dish).values([
     { id: "D1", restaurantId: "R1", name: "One", pricePaise: 10_000, prepMinutes: 10, ...food },
     { id: "D2", restaurantId: "R1", name: "Two", pricePaise: 5_000, prepMinutes: 25, ...food },
+    { id: "D4", restaurantId: "R1", name: "Four", pricePaise: 100, prepMinutes: 5, ...food },
     { id: "D3", restaurantId: "R2", name: "Three", pricePaise: 7_000, prepMinutes: 5, ...food },
   ]);
 });
@@ -53,14 +54,15 @@ const items = [
 ];
 
 /** Every test gets its own user, with 2 x D1 and 1 x D2 in the cart: Rs 250, cart version 3. */
-beforeEach(async () => {
+async function newCart() {
   userId = `user-${++users}`;
   await newUser(userId, { pricingMode: "demo" });
   const [cart] = await db.insert(schema.cart).values({ userId }).returning();
   cartId = cart!.id;
   await add("D1", 2);
   await add("D2", 1);
-});
+}
+beforeEach(newCart);
 
 async function newUser(id: string, profile: Partial<typeof schema.profile.$inferInsert> = {}) {
   await db.insert(schema.user).values({ id, name: id, email: `${id}@example.test` });
@@ -134,9 +136,13 @@ describe("placeOrder", () => {
 
   it("returns the same order when repeated, even after expiry, but only to its owner", async () => {
     const id = await confirm();
+    const ofConfirmation = eq(schema.confirmation.id, id);
+    await db.update(schema.confirmation).set({ expiresAt: sql`clock_timestamp() + interval '1 second'` }).where(ofConfirmation);
     const first = await place(id);
     expect(await place(id)).toEqual(first);
-    await db.update(schema.confirmation).set({ expiresAt: sql`${schema.confirmation.consumedAt} + interval '1 microsecond'` }).where(eq(schema.confirmation.id, id));
+    await db.execute(sql`select pg_sleep(1.1)`);
+    const [row] = await db.select({ expired: sql<boolean>`${schema.confirmation.expiresAt} < clock_timestamp()` }).from(schema.confirmation).where(ofConfirmation);
+    expect(row!.expired).toBe(true);
     await db.update(schema.restaurant).set({ isOpen: false }).where(eq(schema.restaurant.id, "R1"));
     try {
       expect(await place(id)).toEqual(first);
@@ -249,6 +255,125 @@ describe("placeOrder", () => {
   });
 });
 
+describe("direct SQL that bypasses placeOrder", () => {
+  let orderId: string;
+  let confirmationId: string;
+  const state = async () => ({
+    order: await db.select().from(schema.order).where(eq(schema.order.id, orderId)),
+    items: await db.select().from(schema.orderItem).where(eq(schema.orderItem.orderId, orderId)).orderBy(schema.orderItem.dishId),
+    confirmation: await db.select().from(schema.confirmation).where(eq(schema.confirmation.id, confirmationId)),
+  });
+  /** Drizzle wraps database errors, except those raised at commit. */
+  async function rejectedBy(query: Promise<unknown>, rule: string) {
+    const error = await query.then(() => undefined, (e: Error) => e);
+    expect(error, "expected the database to reject this").toBeDefined();
+    expect(`${error!.message} ${(error!.cause as Error | undefined)?.message}`).toContain(rule);
+  }
+  const placed = async () => {
+    confirmationId = await confirm();
+    orderId = (await place(confirmationId)).id;
+  };
+  const item = (dishId = "D4", restaurantId = "R1") =>
+    sql`insert into order_item values (${orderId}, ${dishId}, ${restaurantId}, 'Four', 100, 1)`;
+  const update = (set: string) => sql`update order_item set ${sql.raw(set)} where order_id = ${orderId} and dish_id = 'D1'`;
+
+  it.each<[string, () => ReturnType<typeof sql>, string]>([
+    ["adding an unapproved item", () => item(), "order_matches_snapshot"],
+    ["adding an item from another restaurant", () => item("D3", "R2"), "order_item_order_restaurant"],
+    ["adding an approved item twice", () => item("D1"), "order_item_order_id_dish_id_pk"],
+    ["deleting an item", () => sql`delete from order_item where order_id = ${orderId} and dish_id = 'D1'`, "order_matches_snapshot"],
+    ["deleting every item", () => sql`delete from order_item where order_id = ${orderId}`, "order_matches_snapshot"],
+    ["changing a quantity", () => update("quantity = 9"), "order_matches_snapshot"],
+    ["changing a dish", () => update("dish_id = 'D4'"), "order_matches_snapshot"],
+    ["changing a unit price", () => update("unit_price_paise = 1"), "order_matches_snapshot"],
+    ["changing a restaurant", () => update("restaurant_id = 'R2'"), "order_item_order_restaurant"],
+    ["changing a name", () => update("name = 'Other'"), "order_matches_snapshot"],
+    ["changing the order's address", () => sql`update "order" set delivery_address = '221B' where id = ${orderId}`, "order_matches_snapshot"],
+    ["removing the order's address", () => sql`update "order" set delivery_address = null where id = ${orderId}`, "order_matches_snapshot"],
+    ["changing the order's breakdown", () => sql`update "order" set breakdown = '{}' where id = ${orderId}`, "order_matches_snapshot"],
+    ["changing the approved items", () => sql`update confirmation set items = '[]' where id = ${confirmationId}`, "confirmation_frozen_after_use"],
+    ["changing the approved address", () => sql`update confirmation set delivery_address = '221B' where id = ${confirmationId}`, "confirmation_frozen_after_use"],
+    ["deleting the confirmation", () => sql`delete from confirmation where id = ${confirmationId}`, "order_matches_confirmation"],
+    ["truncating the items", () => sql`truncate order_item`, "order_item_no_truncate"],
+    ...["order", "confirmation", "cart", "user", "dish", "restaurant"].map((table) =>
+      [`truncating ${table} with cascade`, () => sql.raw(`truncate "${table}" cascade`), "order_item_no_truncate"] as [string, () => ReturnType<typeof sql>, string]),
+  ])("cannot damage a placed order by %s", async (_name, query, rule) => {
+    await placed();
+    const before = await state();
+    expect(before.items).toHaveLength(2);
+    await rejectedBy(db.execute(query()), rule);
+    expect(await state()).toEqual(before);
+  });
+
+  it("cannot change the snapshot and the order together", async () => {
+    await placed();
+    const before = await state();
+    await rejectedBy(db.transaction(async (tx) => {
+      await tx.execute(update("quantity = 9"));
+      await tx.execute(sql`update confirmation set items = jsonb_set(items, '{1,quantity}', '9') where id = ${confirmationId}`);
+    }), "confirmation_frozen_after_use");
+    expect(await state()).toEqual(before);
+  });
+
+  it("cannot move an item to another order", async () => {
+    await placed();
+    const target = orderId;
+    await newCart();
+    await placed();
+    const before = await state();
+    await rejectedBy(db.execute(update(`order_id = '${target}', dish_id = 'D4'`)), "order_matches_snapshot");
+    expect(await state()).toEqual(before);
+  });
+
+  /** Uses the confirmation and creates the order in one transaction, without placeOrder. */
+  const insertOrder = (id: string, lines: typeof items, deliveryAddress = "1 Test Road", takeItemsFrom?: string) => db.transaction(async (tx) => {
+    const [used] = await tx.update(schema.confirmation).set({ consumedAt: sql`now()` }).where(eq(schema.confirmation.id, id)).returning();
+    const { cartVersion, restaurantId, pricingMode, subtotalPaise, feesPaise, discountPaise, payablePaise, breakdown } = used!;
+    const [order] = await tx.insert(schema.order).values({
+      userId, confirmationId: id, cartId, cartVersion, restaurantId, pricingMode, subtotalPaise, feesPaise, discountPaise, payablePaise, breakdown,
+      deliveryAddress, prepMinutes: 1, travelMinutes: 1, placedAt: sql`now()`,
+    }).returning();
+    if (lines.length) await tx.insert(schema.orderItem).values(lines.map((l) => ({ ...l, orderId: order!.id, restaurantId: "R1" })));
+    if (takeItemsFrom) await tx.update(schema.orderItem).set({ orderId: order!.id }).where(eq(schema.orderItem.orderId, takeItemsFrom));
+    await tx.update(schema.cart).set({ status: "ordered" }).where(eq(schema.cart.id, cartId));
+    return order!.id;
+  });
+
+  it("cannot build a new order out of another order's items", async () => {
+    await placed();
+    const before = await state();
+    await newCart();
+    const id = await confirm();
+    // The new order would match its own snapshot, so only the emptied order is wrong.
+    await rejectedBy(insertOrder(id, [], undefined, orderId), "order_matches_snapshot");
+    await nothingPlaced(id);
+    expect(await state()).toEqual(before);
+  });
+
+  it("cannot create an order that differs from the snapshot, and leaves nothing behind", async () => {
+    const [two, one] = items as [typeof items[0], typeof items[0]];
+    const id = await confirm();
+    for (const lines of [[], [one], [two], [two, one, { ...one, dishId: "D4" }], [two, { ...one, quantity: 1 }], [two, { ...one, unitPricePaise: 1 }]]) {
+      await rejectedBy(insertOrder(id, lines), "order_matches_snapshot");
+      await nothingPlaced(id);
+    }
+    await rejectedBy(insertOrder(id, items, "221B Baker Street"), "order_matches_snapshot");
+    await nothingPlaced(id);
+    expect(await place(id)).toMatchObject({ confirmationId: id });
+  });
+
+  it("still allows a matching order, edits before use, cancelling and deleting a user", async () => {
+    confirmationId = await confirm({ items: [] });
+    await db.update(schema.confirmation).set({ items }).where(eq(schema.confirmation.id, confirmationId));
+    orderId = await insertOrder(confirmationId, items);
+    expect((await state()).items).toHaveLength(2);
+    await db.update(schema.order).set({ cancelledAt: sql`now()` }).where(eq(schema.order.id, orderId));
+    expect((await state()).order[0]!.cancelledAt).not.toBeNull();
+    await db.delete(schema.user).where(eq(schema.user.id, userId));
+    expect(await state()).toEqual({ order: [], items: [], confirmation: [] });
+  });
+});
+
 describe(serverUrl ? "simultaneous calls" : "simultaneous calls (in memory they run in turn: not proof of concurrency)", () => {
   const settle = async (calls: Promise<unknown>[]) => {
     const results = await Promise.allSettled(calls);
@@ -278,16 +403,25 @@ describe(serverUrl ? "simultaneous calls" : "simultaneous calls (in memory they 
 
   it("a cart change and an order never both succeed", async () => {
     for (const orderFirst of [true, false]) {
-      userId = `user-${++users}`;
-      await newUser(userId, { pricingMode: "demo" });
-      cartId = (await db.insert(schema.cart).values({ userId }).returning())[0]!.id;
-      await add("D1", 2);
-      await add("D2", 1);
+      await newCart();
       const id = await confirm();
       const { done, codes } = await settle(orderFirst ? [place(id), add("D1", 9)] : [add("D1", 9), place(id)]);
       expect(done).toHaveLength(1);
       expect([["cart_not_found"], ["cart_changed"]]).toContainEqual(codes);
       expect(await orders()).toHaveLength(codes[0] === "cart_not_found" ? 1 : 0);
+    }
+  });
+
+  it("an edited snapshot and an order never both succeed", async () => {
+    for (const orderFirst of [true, false]) {
+      await newCart();
+      const id = await confirm();
+      const edit = () => db.update(schema.confirmation).set({ items: [items[0]!] }).where(eq(schema.confirmation.id, id)).execute();
+      const { done } = await settle(orderFirst ? [place(id), edit()] : [edit(), place(id)]);
+      expect(done).toHaveLength(1);
+      const [order] = await orders();
+      const lines = order ? await db.select().from(schema.orderItem).where(eq(schema.orderItem.orderId, order.id)) : [];
+      expect(lines).toHaveLength(order ? 2 : 0);
     }
   });
 

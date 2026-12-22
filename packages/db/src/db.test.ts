@@ -122,9 +122,10 @@ describe("rules enforced by the database", () => {
     const confirm = async (over: Partial<Confirmation> = {}) => (await db.insert(schema.confirmation).values({
       userId: "u1", cartId, cartVersion: 1, restaurantId: "R001", items: [], expiresAt: later, ...evaluatorAmounts, ...over,
     }).returning())[0]!;
-    const place = (confirmationId: string, over: Partial<typeof schema.order.$inferInsert> = {}) => db.insert(schema.order).values({
+    const orderFor = (confirmationId: string, over: Partial<typeof schema.order.$inferInsert> = {}) => ({
       userId: "u1", confirmationId, cartId, cartVersion: 1, restaurantId: "R001", placedAt: now, prepMinutes: 10, travelMinutes: 5, ...evaluatorAmounts, ...over,
     });
+    const place = (...args: Parameters<typeof orderFor>) => db.insert(schema.order).values(orderFor(...args));
 
     beforeAll(async () => {
       cartId = (await db.select().from(schema.cart).where(eq(schema.cart.userId, "u1")))[0]!.id;
@@ -200,20 +201,26 @@ describe("rules enforced by the database", () => {
       await rejectedBy(place(id, { pricingMode: "demo", subtotalPaise: 9_000, feesPaise: 1_000 }), "order_matches_confirmation");
       await rejectedBy(place(id, { placedAt: later }), "order_matches_confirmation");
       await place(id);
-      await rejectedBy(db.update(schema.confirmation).set({ consumedAt: null }).where(eq(schema.confirmation.id, id)), "order_matches_confirmation");
+      await rejectedBy(db.update(schema.confirmation).set({ consumedAt: null }).where(eq(schema.confirmation.id, id)), "confirmation_frozen_after_use");
       await rejectedBy(place(id), "order_confirmation_id_unique");
       await rejectedBy(place((await confirm(used)).id), "order_cart_id_unique");
     });
 
     it("only hold dishes from the order's restaurant", async () => {
-      const [placed] = await db.select().from(schema.order);
+      const [other] = await db.insert(schema.cart).values({ userId: "u1", status: "ordered" }).returning();
+      const line = { dishId: "D0001", name: "x", unitPricePaise: 100, quantity: 1 };
+      const { id } = await confirm({ ...used, cartId: other!.id, items: [line] });
+      const orderId = await db.transaction(async (tx) => {
+        const [placed] = await tx.insert(schema.order).values(orderFor(id, { cartId: other!.id })).returning();
+        await tx.insert(schema.orderItem).values({ ...line, orderId: placed!.id, restaurantId: "R001" });
+        return placed!.id;
+      });
       const add = (dishId: string, restaurantId: string, over = {}) => db.insert(schema.orderItem)
-        .values({ orderId: placed!.id, dishId, restaurantId, name: "x", unitPricePaise: 100, quantity: 1, ...over });
+        .values({ ...line, orderId, dishId, restaurantId, ...over });
       await rejectedBy(add("D0003", "R002"), "order_item_order_restaurant");
       await rejectedBy(add("D0003", "R001"), "order_item_dish_restaurant");
-      await rejectedBy(add("D0001", "R001", { quantity: 51 }), "order_item_values");
-      await rejectedBy(add("D0001", "R001", { unitPricePaise: MAX_PAISE + 1 }), "order_item_values");
-      await add("D0001", "R001");
+      await rejectedBy(add("D0002", "R001", { quantity: 51 }), "order_item_values");
+      await rejectedBy(add("D0002", "R001", { unitPricePaise: MAX_PAISE + 1 }), "order_item_values");
     });
 
     it("are removed when their user is deleted", async () => {

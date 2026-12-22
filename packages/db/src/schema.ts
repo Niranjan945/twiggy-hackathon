@@ -265,7 +265,10 @@ const amountChecks = (table: string, t: Record<"pricingMode" | "subtotalPaise" |
 /** Orders above Rs 2,000 need the additional approval. */
 export const HIGH_VALUE_PAISE = 200_000;
 
-/** One row per preview_order. The id is the confirmation ID. */
+/**
+ * One row per preview_order. The id is the confirmation ID. Once used, a trigger
+ * rejects every change (drizzle/0001_order_integrity.sql).
+ */
 export const confirmation = pgTable("confirmation", {
   id: uuid("id").primaryKey().defaultRandom(),
   userId: userId(),
@@ -303,7 +306,11 @@ export const confirmation = pgTable("confirmation", {
   check("confirmation_high_value", sql`${t.consumedAt} is null or ${t.payablePaise} <= ${sql.raw(String(HIGH_VALUE_PAISE))} or (${t.highValueApprovedAt} is not null and ${t.highValueApprovedAt} <= ${t.consumedAt})`),
 ]);
 
-/** Status is calculated from placedAt and cancelledAt, not stored. */
+/**
+ * Status is calculated from placedAt and cancelledAt, not stored. Triggers in
+ * drizzle/0001_order_integrity.sql keep the items, address and breakdown equal to
+ * the approved snapshot, so insert an order and its items in one transaction.
+ */
 export const order = pgTable("order", {
   id: uuid("id").primaryKey().defaultRandom(),
   userId: userId(),

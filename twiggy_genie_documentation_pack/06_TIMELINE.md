@@ -11,7 +11,7 @@ cutting security, order correctness or evaluation work.
 
 ## Status on 22 December 2026
 
-Milestone 1 (foundation) is complete **locally**: workspace, schema and two
+Milestone 1 (foundation) is complete **locally**: workspace, schema and
 migrations, dataset import and validation, pricing calculator, internal cart and
 order functions, API health and readiness, web placeholder. Still open from Day 1:
 

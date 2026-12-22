@@ -2,6 +2,12 @@
 
 Each entry: decision, status, reason, consequences. Status is one of **Accepted**, **Proposed (needs PoC)** or **Superseded**. Newest first.
 
+## TD-34 — Snapshots must add up, and migrations check whose database it is
+**Status:** Accepted. **Date:** 23 Dec 2026.
+- A confirmation must have items, each valid and listed once, whose price × quantity adds up to the subtotal. The check uses the hand-written function in `0002_snapshot_totals.sql`. With TD-33, this also covers every order.
+- Travel time is 0 to 1,440 whole minutes, checked by `placeOrder` and the database.
+- Every Drizzle project records its migrations in the same table, and Drizzle compares only dates. `db:migrate` therefore also compares the recorded hashes with our files and stops on any difference. Never edit a migration after it has run on a shared database: add a new one.
+
 ## TD-33 — Triggers protect placed orders
 **Status:** Accepted. **Date:** 22 Dec 2026.
 - At commit, the database compares each new or changed order with its confirmation: the full item list, delivery address and price breakdown. A used confirmation cannot change, and `order_item` cannot be truncated, directly or by cascade.

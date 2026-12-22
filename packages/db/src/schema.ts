@@ -1,4 +1,5 @@
-import { sql } from "drizzle-orm";
+import { FEE_KINDS, MAX_PAISE, OFFER_KINDS } from "@twiggy/core/pricing";
+import { sql, type AnyColumn } from "drizzle-orm";
 import {
   boolean, check, doublePrecision, foreignKey, index, integer, jsonb, numeric,
   pgEnum, pgTable, primaryKey, smallint, text, timestamp, unique, uniqueIndex, uuid,
@@ -7,6 +8,8 @@ import {
 const at = (name: string) => timestamp(name, { withTimezone: true });
 const createdAt = () => at("created_at").notNull().defaultNow();
 const updatedAt = () => at("updated_at").notNull().defaultNow();
+/** True for NULL too, so required columns also need notNull or an explicit check. */
+const paiseBetween = (column: AnyColumn, min: 0 | 1) => sql`${column} between ${sql.raw(`${min} and ${MAX_PAISE}`)}`;
 
 export const dietEnum = pgEnum("diet", ["veg", "eggetarian", "jain", "nonveg"]);
 export const vegTypeEnum = pgEnum("veg_type", ["veg", "egg", "nonveg"]);
@@ -16,6 +19,8 @@ export const allergenEnum = pgEnum("allergen", [
 export const accountKindEnum = pgEnum("account_kind", ["standard", "evaluator"]);
 export const pricingModeEnum = pgEnum("pricing_mode", ["evaluator", "demo"]);
 export const cartStatusEnum = pgEnum("cart_status", ["active", "ordered"]);
+export const feeKindEnum = pgEnum("fee_kind", FEE_KINDS);
+export const offerKindEnum = pgEnum("offer_kind", OFFER_KINDS);
 export const approvalMethodEnum = pgEnum("approval_method", ["web", "mcp_client"]);
 export const offerStatusEnum = pgEnum("offer_status", [
   "verified", "unverified", "expired", "ineligible", "requires_user_verification",
@@ -94,7 +99,7 @@ export const profile = pgTable("profile", {
   updatedAt: updatedAt(),
 }, (t) => [
   check("profile_evaluator_pricing", sql`${t.accountKind} <> 'evaluator' or ${t.pricingMode} = 'evaluator'`),
-  check("profile_budget_positive", sql`${t.defaultBudgetPaise} > 0`),
+  check("profile_budget", paiseBetween(t.defaultBudgetPaise, 1)),
 ]);
 
 /** Bearer tokens for MCP and the API. Only a SHA-256 hash is stored. */
@@ -144,7 +149,7 @@ export const dish = pgTable("dish", {
 }, (t) => [
   index("dish_restaurant_idx").on(t.restaurantId),
   unique("dish_id_restaurant").on(t.id, t.restaurantId),
-  check("dish_price_positive", sql`${t.pricePaise} > 0`),
+  check("dish_price", paiseBetween(t.pricePaise, 1)),
   check("dish_spice_level", sql`${t.spiceLevel} between 0 and 5`),
   check("dish_jain_is_veg", sql`not ${t.jainFriendly} or ${t.vegType} = 'veg'`),
 ]);
@@ -153,23 +158,22 @@ export const dish = pgTable("dish", {
 
 export const feeRule = pgTable("fee_rule", {
   id: uuid("id").primaryKey().defaultRandom(),
-  /** delivery, packaging, platform, tax, ... */
-  kind: text("kind").notNull(),
+  kind: feeKindEnum("kind").notNull(),
   label: text("label").notNull(),
-  amountPaise: integer("amount_paise").notNull().default(0),
-  percentBps: integer("percent_bps").notNull().default(0),
+  /** Fixed amounts only: the calculator does not support percentage fees (TD-30). */
+  amountPaise: integer("amount_paise").notNull(),
   source: offerSourceEnum("source").notNull().default("simulated"),
   active: boolean("active").notNull().default(true),
 }, (t) => [
-  check("fee_rule_amounts", sql`${t.amountPaise} >= 0 and ${t.percentBps} between 0 and 10000`),
+  check("fee_rule_amount", paiseBetween(t.amountPaise, 0)),
 ]);
 
 export const offer = pgTable("offer", {
   id: uuid("id").primaryKey().defaultRandom(),
   code: text("code").notNull().unique(),
   title: text("title").notNull(),
-  /** amount_off, percent_off, free_delivery, cashback now; payment, gift-card and membership kinds later. */
-  kind: text("kind").notNull(),
+  /** Kinds the calculator supports. Payment, gift-card and membership kinds come later. */
+  kind: offerKindEnum("kind").notNull(),
   amountPaise: integer("amount_paise"),
   percentBps: integer("percent_bps"),
   maxDiscountPaise: integer("max_discount_paise"),
@@ -188,7 +192,14 @@ export const offer = pgTable("offer", {
   expiresAt: at("expires_at"),
   createdAt: createdAt(),
 }, (t) => [
-  check("offer_amounts", sql`${t.amountPaise} >= 0 and ${t.percentBps} between 0 and 10000 and ${t.maxDiscountPaise} >= 0 and ${t.minSubtotalPaise} >= 0`),
+  // A check passes when its result is NULL, so "is null" and "is not null" are spelled out.
+  check("offer_fields", sql`case ${t.kind}
+    when 'percent_off' then ${t.percentBps} is not null and ${t.amountPaise} is null
+    when 'free_delivery' then ${t.percentBps} is null and ${t.amountPaise} is null and ${t.maxDiscountPaise} is null
+    else ${t.amountPaise} is not null and ${t.percentBps} is null and ${t.maxDiscountPaise} is null
+  end`),
+  check("offer_amounts", sql`${paiseBetween(t.amountPaise, 1)} and ${t.percentBps} between 1 and 10000 and ${paiseBetween(t.maxDiscountPaise, 1)} and ${paiseBetween(t.minSubtotalPaise, 0)}`),
+  check("offer_dates", sql`${t.startsAt} < ${t.expiresAt}`),
   check("offer_live_has_source", sql`${t.source} <> 'live' or ${t.sourceUrl} is not null`),
 ]);
 
@@ -199,7 +210,7 @@ export const cart = pgTable("cart", {
   userId: userId(),
   restaurantId: text("restaurant_id").references(() => restaurant.id),
   status: cartStatusEnum("status").notNull().default("active"),
-  /** Increased by every change. Confirmations are tied to one version. */
+  /** Increased by changeCart on every change. Confirmations are tied to one version. */
   version: integer("version").notNull().default(1),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
@@ -244,6 +255,16 @@ const amounts = () => ({
   breakdown: jsonb("breakdown").$type<MoneyBreakdown>().notNull(),
 });
 
+const amountChecks = (table: string, t: Record<"pricingMode" | "subtotalPaise" | "feesPaise" | "discountPaise" | "payablePaise", AnyColumn>) => [
+  // bigint, so out-of-range input fails a named check instead of overflowing.
+  check(`${table}_total`, sql`${t.payablePaise} = ${t.subtotalPaise}::bigint + ${t.feesPaise} - ${t.discountPaise}`),
+  check(`${table}_amounts`, sql`${paiseBetween(t.subtotalPaise, 0)} and ${paiseBetween(t.feesPaise, 0)} and ${paiseBetween(t.discountPaise, 0)} and ${paiseBetween(t.payablePaise, 0)}`),
+  check(`${table}_evaluator`, sql`${t.pricingMode} <> 'evaluator' or (${t.feesPaise} = 0 and ${t.discountPaise} = 0)`),
+];
+
+/** Orders above Rs 2,000 need the additional approval. */
+export const HIGH_VALUE_PAISE = 200_000;
+
 /** One row per preview_order. The id is the confirmation ID. */
 export const confirmation = pgTable("confirmation", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -264,21 +285,22 @@ export const confirmation = pgTable("confirmation", {
   approvedVia: approvalMethodEnum("approved_via"),
   /** The additional confirmation required above Rs 2,000. */
   highValueApprovedAt: at("high_value_approved_at"),
-  /** Set with the database clock, in the transaction that creates the order. */
+  /** Set only by placeOrder, with the database clock, in the transaction that creates the order. */
   consumedAt: at("consumed_at"),
   createdAt: createdAt(),
 }, (t) => [
   foreignKey({ name: "confirmation_cart_owner", columns: [t.cartId, t.userId], foreignColumns: [cart.id, cart.userId] }).onDelete("cascade"),
-  unique("confirmation_order_key").on(t.id, t.cartId, t.userId, t.restaurantId, t.payablePaise),
+  unique("confirmation_order_key").on(
+    t.id, t.userId, t.cartId, t.cartVersion, t.restaurantId, t.pricingMode,
+    t.subtotalPaise, t.feesPaise, t.discountPaise, t.payablePaise, t.consumedAt,
+  ),
   index("confirmation_cart_idx").on(t.cartId),
-  check("confirmation_total", sql`${t.payablePaise} = ${t.subtotalPaise} + ${t.feesPaise} - ${t.discountPaise} and ${t.payablePaise} >= 0`),
-  check("confirmation_amounts", sql`${t.subtotalPaise} >= 0 and ${t.feesPaise} >= 0 and ${t.discountPaise} >= 0`),
-  check("confirmation_evaluator", sql`${t.pricingMode} <> 'evaluator' or (${t.feesPaise} = 0 and ${t.discountPaise} = 0)`),
-  check("confirmation_hard_budget", sql`${t.hardBudgetPaise} is null or (${t.hardBudgetPaise} > 0 and ${t.payablePaise} <= ${t.hardBudgetPaise})`),
+  ...amountChecks("confirmation", t),
+  check("confirmation_hard_budget", sql`${t.hardBudgetPaise} is null or (${paiseBetween(t.hardBudgetPaise, 1)} and ${t.payablePaise} <= ${t.hardBudgetPaise})`),
   check("confirmation_approval_method", sql`(${t.approvedAt} is null) = (${t.approvedVia} is null)`),
   check("confirmation_used_before_expiry", sql`${t.consumedAt} is null or ${t.consumedAt} < ${t.expiresAt}`),
-  check("confirmation_approved_first", sql`${t.consumedAt} is null or ${t.approvedAt} is not null`),
-  check("confirmation_high_value", sql`${t.consumedAt} is null or ${t.payablePaise} <= 200000 or ${t.highValueApprovedAt} is not null`),
+  check("confirmation_approved_first", sql`${t.consumedAt} is null or (${t.approvedAt} is not null and ${t.approvedAt} <= ${t.consumedAt})`),
+  check("confirmation_high_value", sql`${t.consumedAt} is null or ${t.payablePaise} <= ${sql.raw(String(HIGH_VALUE_PAISE))} or (${t.highValueApprovedAt} is not null and ${t.highValueApprovedAt} <= ${t.consumedAt})`),
 ]);
 
 /** Status is calculated from placedAt and cancelledAt, not stored. */
@@ -289,34 +311,45 @@ export const order = pgTable("order", {
   confirmationId: uuid("confirmation_id").notNull().unique(),
   /** Unique, so previewing one cart twice cannot create two orders. */
   cartId: uuid("cart_id").notNull().unique(),
+  cartVersion: integer("cart_version").notNull(),
   restaurantId: text("restaurant_id").notNull().references(() => restaurant.id),
   ...amounts(),
   payment: jsonb("payment").$type<PaymentAllocation>().notNull().default([]),
   deliveryAddress: text("delivery_address"),
   prepMinutes: smallint("prep_minutes").notNull(),
   travelMinutes: smallint("travel_minutes").notNull(),
-  placedAt: at("placed_at").notNull().defaultNow(),
+  /** Always the confirmation's consumedAt, so an order cannot exist without a used confirmation. */
+  placedAt: at("placed_at").notNull(),
   cancelledAt: at("cancelled_at"),
 }, (t) => [
-  // Same user, cart, restaurant and total as the confirmation, so its budget and approval limits hold here too.
+  // The order repeats what was approved, so the confirmation's approval, expiry and budget checks hold here too.
   foreignKey({
     name: "order_matches_confirmation",
-    columns: [t.confirmationId, t.cartId, t.userId, t.restaurantId, t.payablePaise],
-    foreignColumns: [confirmation.id, confirmation.cartId, confirmation.userId, confirmation.restaurantId, confirmation.payablePaise],
+    columns: [
+      t.confirmationId, t.userId, t.cartId, t.cartVersion, t.restaurantId, t.pricingMode,
+      t.subtotalPaise, t.feesPaise, t.discountPaise, t.payablePaise, t.placedAt,
+    ],
+    foreignColumns: [
+      confirmation.id, confirmation.userId, confirmation.cartId, confirmation.cartVersion, confirmation.restaurantId, confirmation.pricingMode,
+      confirmation.subtotalPaise, confirmation.feesPaise, confirmation.discountPaise, confirmation.payablePaise, confirmation.consumedAt,
+    ],
   }),
+  unique("order_id_restaurant").on(t.id, t.restaurantId),
   index("order_user_idx").on(t.userId, t.placedAt),
-  check("order_total", sql`${t.payablePaise} = ${t.subtotalPaise} + ${t.feesPaise} - ${t.discountPaise} and ${t.payablePaise} >= 0`),
-  check("order_amounts", sql`${t.subtotalPaise} >= 0 and ${t.feesPaise} >= 0 and ${t.discountPaise} >= 0`),
-  check("order_evaluator", sql`${t.pricingMode} <> 'evaluator' or (${t.feesPaise} = 0 and ${t.discountPaise} = 0)`),
+  ...amountChecks("order", t),
 ]);
 
+/** restaurantId must match both the order and the dish, as in cart_item. */
 export const orderItem = pgTable("order_item", {
-  orderId: uuid("order_id").notNull().references(() => order.id, { onDelete: "cascade" }),
-  dishId: text("dish_id").notNull().references(() => dish.id),
+  orderId: uuid("order_id").notNull(),
+  dishId: text("dish_id").notNull(),
+  restaurantId: text("restaurant_id").notNull(),
   name: text("name").notNull(),
   unitPricePaise: integer("unit_price_paise").notNull(),
   quantity: smallint("quantity").notNull(),
 }, (t) => [
   primaryKey({ columns: [t.orderId, t.dishId] }),
-  check("order_item_values", sql`${t.quantity} > 0 and ${t.unitPricePaise} > 0`),
+  foreignKey({ name: "order_item_order_restaurant", columns: [t.orderId, t.restaurantId], foreignColumns: [order.id, order.restaurantId] }).onDelete("cascade"),
+  foreignKey({ name: "order_item_dish_restaurant", columns: [t.dishId, t.restaurantId], foreignColumns: [dish.id, dish.restaurantId] }),
+  check("order_item_values", sql`${t.quantity} between 1 and 50 and ${paiseBetween(t.unitPricePaise, 1)}`),
 ]);

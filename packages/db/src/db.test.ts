@@ -1,10 +1,12 @@
 import { fileURLToPath } from "node:url";
 import { PGlite } from "@electric-sql/pglite";
+import { MAX_PAISE } from "@twiggy/core/pricing";
 import { eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { importDataset, parseDataset } from "./dataset.ts";
+import { parseOffer } from "./offers.ts";
 import * as schema from "./schema.ts";
 
 // In-memory PostgreSQL. These tests never connect to Neon.
@@ -64,6 +66,8 @@ describe("dataset import", () => {
     expect(() => parseDataset(restaurants, [{ ...dishes[0], restaurant_id: "R999" }])).toThrow("unknown restaurant");
     expect(() => parseDataset(restaurants, [dishes[0], dishes[0]])).toThrow("duplicate dish id");
     expect(() => parseDataset(restaurants, [{ ...dishes[0], price: 10.5 }])).toThrow();
+    expect(parseDataset(restaurants, [{ ...dishes[0], price: 10_000_000 }]).dishes[0]!.pricePaise).toBe(MAX_PAISE);
+    expect(() => parseDataset(restaurants, [{ ...dishes[0], price: 10_000_001 }])).toThrow();
     expect(() => parseDataset(restaurants, [{ ...dishes[0], allergens: ["sesame"] }])).toThrow();
   });
 });
@@ -119,7 +123,7 @@ describe("rules enforced by the database", () => {
       userId: "u1", cartId, cartVersion: 1, restaurantId: "R001", items: [], expiresAt: later, ...evaluatorAmounts, ...over,
     }).returning())[0]!;
     const place = (confirmationId: string, over: Partial<typeof schema.order.$inferInsert> = {}) => db.insert(schema.order).values({
-      userId: "u1", confirmationId, cartId, restaurantId: "R001", prepMinutes: 10, travelMinutes: 5, ...evaluatorAmounts, ...over,
+      userId: "u1", confirmationId, cartId, cartVersion: 1, restaurantId: "R001", placedAt: now, prepMinutes: 10, travelMinutes: 5, ...evaluatorAmounts, ...over,
     });
 
     beforeAll(async () => {
@@ -134,6 +138,7 @@ describe("rules enforced by the database", () => {
 
     it("must be approved, by a recorded method, before use", async () => {
       await rejectedBy(confirm({ consumedAt: now }), "confirmation_approved_first");
+      await rejectedBy(confirm({ ...used, approvedAt: new Date(now.getTime() + 1) }), "confirmation_approved_first");
       await rejectedBy(confirm({ approvedAt: now }), "confirmation_approval_method");
       await rejectedBy(confirm({ approvedVia: "web" }), "confirmation_approval_method");
       await rejectedBy(confirm({ approvedAt: now, approvedVia: "model" as "web" }), "approval_method");
@@ -154,6 +159,7 @@ describe("rules enforced by the database", () => {
     it("need a second approval above Rs 2,000, whatever the budget", async () => {
       await rejectedBy(confirm({ ...used, ...total(200_001) }), "confirmation_high_value");
       await rejectedBy(confirm({ ...used, ...total(200_001), hardBudgetPaise: 500_000 }), "confirmation_high_value");
+      await rejectedBy(confirm({ ...used, ...total(200_001), highValueApprovedAt: later }), "confirmation_high_value");
       await confirm({ ...used, ...total(200_001), highValueApprovedAt: now });
       await confirm({ ...used, ...total(200_000) });
     });
@@ -167,24 +173,114 @@ describe("rules enforced by the database", () => {
       await rejectedBy(confirm({ ...fees, hardBudgetPaise: 40_000 }), "confirmation_hard_budget");
     });
 
+    it("keep every amount within the limit", async () => {
+      const max = { subtotalPaise: MAX_PAISE, payablePaise: MAX_PAISE };
+      await confirm(max);
+      await rejectedBy(confirm({ subtotalPaise: MAX_PAISE + 1, payablePaise: MAX_PAISE + 1 }), "confirmation_amounts");
+      await rejectedBy(confirm({ ...max, pricingMode: "demo", feesPaise: 1, payablePaise: MAX_PAISE + 1 }), "confirmation_amounts");
+      const huge = 2_000_000_000;
+      await rejectedBy(confirm({ pricingMode: "demo", subtotalPaise: huge, feesPaise: huge, discountPaise: huge, payablePaise: huge }), "confirmation_amounts");
+      await rejectedBy(confirm({ ...total(1), hardBudgetPaise: MAX_PAISE + 1 }), "confirmation_hard_budget");
+    });
+
+    it("never produce an order without approval and use", async () => {
+      await rejectedBy(place((await confirm()).id), "order_matches_confirmation");
+      await rejectedBy(place((await confirm(approved)).id), "order_matches_confirmation");
+      await rejectedBy(place((await confirm({ ...approved, expiresAt: now })).id), "order_matches_confirmation");
+    });
+
     it("produce one matching order per confirmation and per cart", async () => {
       const { id } = await confirm({ ...used, hardBudgetPaise: 10_000 });
       await rejectedBy(place(id, { userId: "u2" }), "order_matches_confirmation");
       await rejectedBy(place(id, { restaurantId: "R002" }), "order_matches_confirmation");
       await rejectedBy(place(id, total(10_001)), "order_matches_confirmation");
+      await rejectedBy(place(id, { cartVersion: 2 }), "order_matches_confirmation");
+      await rejectedBy(place(id, { pricingMode: "demo" }), "order_matches_confirmation");
+      await rejectedBy(place(id, { pricingMode: "demo", subtotalPaise: 15_000, discountPaise: 5_000 }), "order_matches_confirmation");
+      await rejectedBy(place(id, { pricingMode: "demo", subtotalPaise: 9_000, feesPaise: 1_000 }), "order_matches_confirmation");
+      await rejectedBy(place(id, { placedAt: later }), "order_matches_confirmation");
       await place(id);
+      await rejectedBy(db.update(schema.confirmation).set({ consumedAt: null }).where(eq(schema.confirmation.id, id)), "order_matches_confirmation");
       await rejectedBy(place(id), "order_confirmation_id_unique");
       await rejectedBy(place((await confirm(used)).id), "order_cart_id_unique");
+    });
+
+    it("only hold dishes from the order's restaurant", async () => {
+      const [placed] = await db.select().from(schema.order);
+      const add = (dishId: string, restaurantId: string, over = {}) => db.insert(schema.orderItem)
+        .values({ orderId: placed!.id, dishId, restaurantId, name: "x", unitPricePaise: 100, quantity: 1, ...over });
+      await rejectedBy(add("D0003", "R002"), "order_item_order_restaurant");
+      await rejectedBy(add("D0003", "R001"), "order_item_dish_restaurant");
+      await rejectedBy(add("D0001", "R001", { quantity: 51 }), "order_item_values");
+      await rejectedBy(add("D0001", "R001", { unitPricePaise: MAX_PAISE + 1 }), "order_item_values");
+      await add("D0001", "R001");
     });
 
     it("are removed when their user is deleted", async () => {
       await db.delete(schema.user).where(eq(schema.user.id, "u1"));
       expect(await db.select().from(schema.order)).toEqual([]);
       expect(await db.select().from(schema.confirmation)).toEqual([]);
+      expect(await db.select().from(schema.orderItem)).toEqual([]);
     });
   });
 
-  it("a live offer must name its source", async () => {
-    await rejectedBy(db.insert(schema.offer).values({ code: "X", title: "X", kind: "amount_off", amountPaise: 1, source: "live" }), "offer_live_has_source");
+  it("limits dish prices and budgets", async () => {
+    await rejectedBy(db.update(schema.dish).set({ pricePaise: MAX_PAISE + 1 }), "dish_price");
+    await rejectedBy(db.insert(schema.profile).values({ userId: "u2", diet: "veg", city: "Pune", defaultBudgetPaise: MAX_PAISE + 1 }), "profile_budget");
+  });
+
+  it("accepts only fixed fees of a known kind", async () => {
+    await db.insert(schema.feeRule).values({ kind: "tax", label: "Tax", amountPaise: 500 });
+    await rejectedBy(db.insert(schema.feeRule).values({ kind: "Delivery" as "delivery", label: "x", amountPaise: 1 }), "fee_kind");
+    await rejectedBy(db.insert(schema.feeRule).values({ kind: "tax", label: "x", amountPaise: -1 }), "fee_rule_amount");
+    await rejectedBy(db.insert(schema.feeRule).values({ kind: "tax", label: "x" } as typeof schema.feeRule.$inferInsert), "amount_paise");
+    await rejectedBy(db.execute(sql`insert into fee_rule (kind, label, amount_paise, percent_bps) values ('tax', 'x', 0, 500)`), "percent_bps");
+  });
+});
+
+describe("offers", () => {
+  const start = new Date("2026-12-01");
+  const end = new Date("2026-12-31");
+  const valid = [
+    { kind: "amount_off", amountPaise: 1 },
+    { kind: "amount_off", amountPaise: MAX_PAISE, minSubtotalPaise: MAX_PAISE },
+    { kind: "cashback", amountPaise: 500, startsAt: start, expiresAt: end },
+    { kind: "percent_off", percentBps: 1 },
+    { kind: "percent_off", percentBps: 10_000, maxDiscountPaise: 100 },
+    { kind: "free_delivery", source: "live", sourceUrl: "https://example.test/offer" },
+  ];
+  const invalid: [rule: string, offer: object][] = [
+    ["offer_kind", { kind: "bogus" }],
+    ["offer_fields", { kind: "amount_off" }],
+    ["offer_fields", { kind: "cashback" }],
+    ["offer_fields", { kind: "percent_off" }],
+    ["offer_fields", { kind: "amount_off", amountPaise: 1, percentBps: 1 }],
+    ["offer_fields", { kind: "amount_off", amountPaise: 1, maxDiscountPaise: 1 }],
+    ["offer_fields", { kind: "percent_off", percentBps: 1, amountPaise: 1 }],
+    ["offer_fields", { kind: "free_delivery", amountPaise: 1 }],
+    ["offer_amounts", { kind: "amount_off", amountPaise: 0 }],
+    ["offer_amounts", { kind: "amount_off", amountPaise: -1 }],
+    ["offer_amounts", { kind: "amount_off", amountPaise: MAX_PAISE + 1 }],
+    ["offer_amounts", { kind: "percent_off", percentBps: 0 }],
+    ["offer_amounts", { kind: "percent_off", percentBps: 10_001 }],
+    ["offer_amounts", { kind: "percent_off", percentBps: 1, maxDiscountPaise: 0 }],
+    ["offer_amounts", { kind: "free_delivery", minSubtotalPaise: -1 }],
+    ["offer_dates", { kind: "free_delivery", startsAt: end, expiresAt: start }],
+    ["offer_live_has_source", { kind: "free_delivery", source: "live" }],
+  ];
+
+  it("are accepted by the application and the database when valid", async () => {
+    for (const [i, offer] of valid.entries()) await db.insert(schema.offer).values(parseOffer({ code: `V${i}`, title: "x", ...offer }));
+    expect(await db.select().from(schema.offer)).toHaveLength(valid.length);
+  });
+
+  it.each(invalid)("are rejected by both: %s %o", async (rule, offer) => {
+    const row = { code: "X", title: "x", ...offer };
+    expect(() => parseOffer(row)).toThrow();
+    await rejectedBy(db.insert(schema.offer).values(row as typeof schema.offer.$inferInsert), rule);
+  });
+
+  it("cannot carry conditions, which nothing evaluates yet", () => {
+    expect(() => parseOffer({ code: "X", title: "x", kind: "free_delivery", conditions: { bank: "any" } })).toThrow();
   });
 });

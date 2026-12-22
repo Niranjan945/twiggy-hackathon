@@ -3,6 +3,8 @@ CREATE TYPE "public"."allergen" AS ENUM('dairy', 'gluten', 'soy', 'peanut', 'tre
 CREATE TYPE "public"."approval_method" AS ENUM('web', 'mcp_client');--> statement-breakpoint
 CREATE TYPE "public"."cart_status" AS ENUM('active', 'ordered');--> statement-breakpoint
 CREATE TYPE "public"."diet" AS ENUM('veg', 'eggetarian', 'jain', 'nonveg');--> statement-breakpoint
+CREATE TYPE "public"."fee_kind" AS ENUM('delivery', 'packaging', 'platform', 'tax');--> statement-breakpoint
+CREATE TYPE "public"."offer_kind" AS ENUM('amount_off', 'percent_off', 'free_delivery', 'cashback');--> statement-breakpoint
 CREATE TYPE "public"."offer_source" AS ENUM('simulated', 'live');--> statement-breakpoint
 CREATE TYPE "public"."offer_status" AS ENUM('verified', 'unverified', 'expired', 'ineligible', 'requires_user_verification');--> statement-breakpoint
 CREATE TYPE "public"."pricing_mode" AS ENUM('evaluator', 'demo');--> statement-breakpoint
@@ -75,15 +77,15 @@ CREATE TABLE "confirmation" (
 	"high_value_approved_at" timestamp with time zone,
 	"consumed_at" timestamp with time zone,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
-	CONSTRAINT "confirmation_order_key" UNIQUE("id","cart_id","user_id","restaurant_id","payable_paise"),
-	CONSTRAINT "confirmation_total" CHECK ("confirmation"."payable_paise" = "confirmation"."subtotal_paise" + "confirmation"."fees_paise" - "confirmation"."discount_paise" and "confirmation"."payable_paise" >= 0),
-	CONSTRAINT "confirmation_amounts" CHECK ("confirmation"."subtotal_paise" >= 0 and "confirmation"."fees_paise" >= 0 and "confirmation"."discount_paise" >= 0),
+	CONSTRAINT "confirmation_order_key" UNIQUE("id","user_id","cart_id","cart_version","restaurant_id","pricing_mode","subtotal_paise","fees_paise","discount_paise","payable_paise","consumed_at"),
+	CONSTRAINT "confirmation_total" CHECK ("confirmation"."payable_paise" = "confirmation"."subtotal_paise"::bigint + "confirmation"."fees_paise" - "confirmation"."discount_paise"),
+	CONSTRAINT "confirmation_amounts" CHECK ("confirmation"."subtotal_paise" between 0 and 1000000000 and "confirmation"."fees_paise" between 0 and 1000000000 and "confirmation"."discount_paise" between 0 and 1000000000 and "confirmation"."payable_paise" between 0 and 1000000000),
 	CONSTRAINT "confirmation_evaluator" CHECK ("confirmation"."pricing_mode" <> 'evaluator' or ("confirmation"."fees_paise" = 0 and "confirmation"."discount_paise" = 0)),
-	CONSTRAINT "confirmation_hard_budget" CHECK ("confirmation"."hard_budget_paise" is null or ("confirmation"."hard_budget_paise" > 0 and "confirmation"."payable_paise" <= "confirmation"."hard_budget_paise")),
+	CONSTRAINT "confirmation_hard_budget" CHECK ("confirmation"."hard_budget_paise" is null or ("confirmation"."hard_budget_paise" between 1 and 1000000000 and "confirmation"."payable_paise" <= "confirmation"."hard_budget_paise")),
 	CONSTRAINT "confirmation_approval_method" CHECK (("confirmation"."approved_at" is null) = ("confirmation"."approved_via" is null)),
 	CONSTRAINT "confirmation_used_before_expiry" CHECK ("confirmation"."consumed_at" is null or "confirmation"."consumed_at" < "confirmation"."expires_at"),
-	CONSTRAINT "confirmation_approved_first" CHECK ("confirmation"."consumed_at" is null or "confirmation"."approved_at" is not null),
-	CONSTRAINT "confirmation_high_value" CHECK ("confirmation"."consumed_at" is null or "confirmation"."payable_paise" <= 200000 or "confirmation"."high_value_approved_at" is not null)
+	CONSTRAINT "confirmation_approved_first" CHECK ("confirmation"."consumed_at" is null or ("confirmation"."approved_at" is not null and "confirmation"."approved_at" <= "confirmation"."consumed_at")),
+	CONSTRAINT "confirmation_high_value" CHECK ("confirmation"."consumed_at" is null or "confirmation"."payable_paise" <= 200000 or ("confirmation"."high_value_approved_at" is not null and "confirmation"."high_value_approved_at" <= "confirmation"."consumed_at"))
 );
 --> statement-breakpoint
 CREATE TABLE "dish" (
@@ -98,27 +100,26 @@ CREATE TABLE "dish" (
 	"prep_minutes" smallint NOT NULL,
 	"rating" numeric(2, 1) NOT NULL,
 	CONSTRAINT "dish_id_restaurant" UNIQUE("id","restaurant_id"),
-	CONSTRAINT "dish_price_positive" CHECK ("dish"."price_paise" > 0),
+	CONSTRAINT "dish_price" CHECK ("dish"."price_paise" between 1 and 1000000000),
 	CONSTRAINT "dish_spice_level" CHECK ("dish"."spice_level" between 0 and 5),
 	CONSTRAINT "dish_jain_is_veg" CHECK (not "dish"."jain_friendly" or "dish"."veg_type" = 'veg')
 );
 --> statement-breakpoint
 CREATE TABLE "fee_rule" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
-	"kind" text NOT NULL,
+	"kind" "fee_kind" NOT NULL,
 	"label" text NOT NULL,
-	"amount_paise" integer DEFAULT 0 NOT NULL,
-	"percent_bps" integer DEFAULT 0 NOT NULL,
+	"amount_paise" integer NOT NULL,
 	"source" "offer_source" DEFAULT 'simulated' NOT NULL,
 	"active" boolean DEFAULT true NOT NULL,
-	CONSTRAINT "fee_rule_amounts" CHECK ("fee_rule"."amount_paise" >= 0 and "fee_rule"."percent_bps" between 0 and 10000)
+	CONSTRAINT "fee_rule_amount" CHECK ("fee_rule"."amount_paise" between 0 and 1000000000)
 );
 --> statement-breakpoint
 CREATE TABLE "offer" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"code" text NOT NULL,
 	"title" text NOT NULL,
-	"kind" text NOT NULL,
+	"kind" "offer_kind" NOT NULL,
 	"amount_paise" integer,
 	"percent_bps" integer,
 	"max_discount_paise" integer,
@@ -135,7 +136,13 @@ CREATE TABLE "offer" (
 	"expires_at" timestamp with time zone,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "offer_code_unique" UNIQUE("code"),
-	CONSTRAINT "offer_amounts" CHECK ("offer"."amount_paise" >= 0 and "offer"."percent_bps" between 0 and 10000 and "offer"."max_discount_paise" >= 0 and "offer"."min_subtotal_paise" >= 0),
+	CONSTRAINT "offer_fields" CHECK (case "offer"."kind"
+    when 'percent_off' then "offer"."percent_bps" is not null and "offer"."amount_paise" is null
+    when 'free_delivery' then "offer"."percent_bps" is null and "offer"."amount_paise" is null and "offer"."max_discount_paise" is null
+    else "offer"."amount_paise" is not null and "offer"."percent_bps" is null and "offer"."max_discount_paise" is null
+  end),
+	CONSTRAINT "offer_amounts" CHECK ("offer"."amount_paise" between 1 and 1000000000 and "offer"."percent_bps" between 1 and 10000 and "offer"."max_discount_paise" between 1 and 1000000000 and "offer"."min_subtotal_paise" between 0 and 1000000000),
+	CONSTRAINT "offer_dates" CHECK ("offer"."starts_at" < "offer"."expires_at"),
 	CONSTRAINT "offer_live_has_source" CHECK ("offer"."source" <> 'live' or "offer"."source_url" is not null)
 );
 --> statement-breakpoint
@@ -144,6 +151,7 @@ CREATE TABLE "order" (
 	"user_id" text NOT NULL,
 	"confirmation_id" uuid NOT NULL,
 	"cart_id" uuid NOT NULL,
+	"cart_version" integer NOT NULL,
 	"restaurant_id" text NOT NULL,
 	"pricing_mode" "pricing_mode" NOT NULL,
 	"subtotal_paise" integer NOT NULL,
@@ -155,23 +163,25 @@ CREATE TABLE "order" (
 	"delivery_address" text,
 	"prep_minutes" smallint NOT NULL,
 	"travel_minutes" smallint NOT NULL,
-	"placed_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"placed_at" timestamp with time zone NOT NULL,
 	"cancelled_at" timestamp with time zone,
 	CONSTRAINT "order_confirmation_id_unique" UNIQUE("confirmation_id"),
 	CONSTRAINT "order_cart_id_unique" UNIQUE("cart_id"),
-	CONSTRAINT "order_total" CHECK ("order"."payable_paise" = "order"."subtotal_paise" + "order"."fees_paise" - "order"."discount_paise" and "order"."payable_paise" >= 0),
-	CONSTRAINT "order_amounts" CHECK ("order"."subtotal_paise" >= 0 and "order"."fees_paise" >= 0 and "order"."discount_paise" >= 0),
+	CONSTRAINT "order_id_restaurant" UNIQUE("id","restaurant_id"),
+	CONSTRAINT "order_total" CHECK ("order"."payable_paise" = "order"."subtotal_paise"::bigint + "order"."fees_paise" - "order"."discount_paise"),
+	CONSTRAINT "order_amounts" CHECK ("order"."subtotal_paise" between 0 and 1000000000 and "order"."fees_paise" between 0 and 1000000000 and "order"."discount_paise" between 0 and 1000000000 and "order"."payable_paise" between 0 and 1000000000),
 	CONSTRAINT "order_evaluator" CHECK ("order"."pricing_mode" <> 'evaluator' or ("order"."fees_paise" = 0 and "order"."discount_paise" = 0))
 );
 --> statement-breakpoint
 CREATE TABLE "order_item" (
 	"order_id" uuid NOT NULL,
 	"dish_id" text NOT NULL,
+	"restaurant_id" text NOT NULL,
 	"name" text NOT NULL,
 	"unit_price_paise" integer NOT NULL,
 	"quantity" smallint NOT NULL,
 	CONSTRAINT "order_item_order_id_dish_id_pk" PRIMARY KEY("order_id","dish_id"),
-	CONSTRAINT "order_item_values" CHECK ("order_item"."quantity" > 0 and "order_item"."unit_price_paise" > 0)
+	CONSTRAINT "order_item_values" CHECK ("order_item"."quantity" between 1 and 50 and "order_item"."unit_price_paise" between 1 and 1000000000)
 );
 --> statement-breakpoint
 CREATE TABLE "profile" (
@@ -188,7 +198,7 @@ CREATE TABLE "profile" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "profile_evaluator_pricing" CHECK ("profile"."account_kind" <> 'evaluator' or "profile"."pricing_mode" = 'evaluator'),
-	CONSTRAINT "profile_budget_positive" CHECK ("profile"."default_budget_paise" > 0)
+	CONSTRAINT "profile_budget" CHECK ("profile"."default_budget_paise" between 1 and 1000000000)
 );
 --> statement-breakpoint
 CREATE TABLE "restaurant" (
@@ -251,9 +261,9 @@ ALTER TABLE "dish" ADD CONSTRAINT "dish_restaurant_id_restaurant_id_fk" FOREIGN 
 ALTER TABLE "offer" ADD CONSTRAINT "offer_restaurant_id_restaurant_id_fk" FOREIGN KEY ("restaurant_id") REFERENCES "public"."restaurant"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "order" ADD CONSTRAINT "order_user_id_user_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."user"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "order" ADD CONSTRAINT "order_restaurant_id_restaurant_id_fk" FOREIGN KEY ("restaurant_id") REFERENCES "public"."restaurant"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "order" ADD CONSTRAINT "order_matches_confirmation" FOREIGN KEY ("confirmation_id","cart_id","user_id","restaurant_id","payable_paise") REFERENCES "public"."confirmation"("id","cart_id","user_id","restaurant_id","payable_paise") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "order_item" ADD CONSTRAINT "order_item_order_id_order_id_fk" FOREIGN KEY ("order_id") REFERENCES "public"."order"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "order_item" ADD CONSTRAINT "order_item_dish_id_dish_id_fk" FOREIGN KEY ("dish_id") REFERENCES "public"."dish"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "order" ADD CONSTRAINT "order_matches_confirmation" FOREIGN KEY ("confirmation_id","user_id","cart_id","cart_version","restaurant_id","pricing_mode","subtotal_paise","fees_paise","discount_paise","payable_paise","placed_at") REFERENCES "public"."confirmation"("id","user_id","cart_id","cart_version","restaurant_id","pricing_mode","subtotal_paise","fees_paise","discount_paise","payable_paise","consumed_at") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "order_item" ADD CONSTRAINT "order_item_order_restaurant" FOREIGN KEY ("order_id","restaurant_id") REFERENCES "public"."order"("id","restaurant_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "order_item" ADD CONSTRAINT "order_item_dish_restaurant" FOREIGN KEY ("dish_id","restaurant_id") REFERENCES "public"."dish"("id","restaurant_id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "profile" ADD CONSTRAINT "profile_user_id_user_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."user"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "session" ADD CONSTRAINT "session_user_id_user_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."user"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 CREATE INDEX "access_token_user_idx" ON "access_token" USING btree ("user_id");--> statement-breakpoint

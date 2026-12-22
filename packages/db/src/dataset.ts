@@ -1,3 +1,4 @@
+import { MAX_PAISE } from "@twiggy/core/pricing";
 import { sql } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { z } from "zod";
@@ -27,7 +28,7 @@ export const dishRow = z.strictObject({
   jain_friendly: z.boolean(),
   spice_level: z.int().min(0).max(5),
   allergens: z.array(z.enum(schema.allergenEnum.enumValues)),
-  price: z.int().positive(),
+  price: z.int().positive().max(MAX_PAISE / 100),
   prep_minutes: z.int().positive(),
   rating,
 });

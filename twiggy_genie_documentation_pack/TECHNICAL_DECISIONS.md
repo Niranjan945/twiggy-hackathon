@@ -2,6 +2,13 @@
 
 Each entry: decision, status, reason, consequences. Status is one of **Accepted**, **Proposed (needs PoC)** or **Superseded**. Newest first.
 
+## TD-33 — Triggers protect placed orders
+**Status:** Accepted. **Date:** 22 Dec 2026.
+- At commit, the database compares each new or changed order with its confirmation: the full item list, delivery address and price breakdown. A used confirmation cannot change, and `order_item` cannot be truncated, directly or by cascade.
+- Triggers are needed because foreign keys cannot prove that every approved item is present and cannot freeze a row. A separate table of approved items would need them too.
+- They live in the hand-written migration `0001_order_integrity.sql`, because Drizzle cannot describe triggers. Never regenerate or squash the migrations without carrying them over.
+- Limits: the table owner can disable triggers, so the app should get a restricted login before launch. A whole order can still be deleted, because deleting a user needs it.
+
 ## TD-32 — One money limit
 **Status:** Accepted. **Date:** 22 Dec 2026.
 Every amount, fee sum and total is limited to 1,000,000,000 paise (₹1 crore) in the calculator, the importer and the database. PostgreSQL integers end at 2,147,483,647. The largest cart the dataset allows is 75,930,000 paise.

@@ -6,7 +6,7 @@ An AI food-ordering agent for the India AI Open. Genie finds food that fits a pe
 
 Milestone 1, the foundation, is built and tested locally:
 
-- PostgreSQL schema, first migration, dataset import and validation
+- PostgreSQL schema, migrations, dataset import and validation
 - Exact pricing calculator, in integer paise
 - Internal functions to change a cart and place an approved order, not yet reachable from outside
 - API with `/health` and `/ready`

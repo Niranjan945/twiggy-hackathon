@@ -11,11 +11,11 @@ cutting security, order correctness or evaluation work.
 
 ## Status on 22 December 2026
 
-Milestone 1 (foundation) is complete **locally**: workspace, schema and first
-migration, dataset import and validation, pricing calculator, internal cart and
+Milestone 1 (foundation) is complete **locally**: workspace, schema and two
+migrations, dataset import and validation, pricing calculator, internal cart and
 order functions, API health and readiness, web placeholder. Still open from Day 1:
 
--   Neon has no tables. The first migration and import wait for approval.
+-   Neon has no tables. The migrations and import wait for approval.
 -   Simultaneous orders and cart changes were tested on a disposable PostgreSQL
     18.7 server on 22 December, but not on Neon.
 -   No restaurant or menu query is exposed through the API yet (Day 2).

@@ -20,8 +20,8 @@ Milestone 1, Foundation: complete locally; Neon has no tables yet. Migrating or 
 - Text ordering and MCP come before voice (TD-27).
 - AI providers: Bedrock Nova 2 Lite primary, Groq `openai/gpt-oss-120b` text fallback, Sarvam for STT/TTS (see `AI_PROVIDER_ARCHITECTURE.md`). Provider SDKs are imported only inside adapters.
 - Failover is per model step; tools run only after a complete, validated step and are recorded with idempotency keys (`AI_FAILOVER_STRATEGY.md`). Never retry auth/config errors in a loop. Never pretend voice works when it doesn't.
-- Money in integer paise. PostgreSQL transactions for cart/order operations. The database clock (`now()`) sets `consumed_at`.
-- One restaurant per cart: set `cart.restaurant_id` before adding items; `cart_item.restaurant_id` must match it and the dish.
+- Money in integer paise. PostgreSQL transactions for cart/order operations. Money amounts stay within `MAX_PAISE`.
+- Change carts only with `changeCart` and create orders only with `placeOrder` (`packages/db/src/orders.ts`). `placeOrder` does not check diet or allergens: the preview must. Validate offers with `parseOffer` before inserting them (TD-30, TD-31).
 
 ## Stack
 
@@ -50,5 +50,5 @@ Competition dataset is in `DataSet/twiggy_genie_v1/` and is **not** committed (`
 
 ## Verification
 
-- Tests use in-memory PostgreSQL, which does not prove Neon compatibility. A skipped full-dataset test is not a pass.
+- Tests use in-memory PostgreSQL, which proves neither Neon compatibility nor safety under concurrent calls. A skipped full-dataset test is not a pass.
 - Check provider facts (model IDs, regions, prices, limits) against official docs before relying on them; the docs record what was verified on 22 Dec 2026 and what still needs a PoC.

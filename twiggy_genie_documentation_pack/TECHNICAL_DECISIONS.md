@@ -2,6 +2,22 @@
 
 Each entry: decision, status, reason, consequences. Status is one of **Accepted**, **Proposed (needs PoC)** or **Superseded**. Newest first.
 
+## TD-32 — One money limit
+**Status:** Accepted. **Date:** 22 Dec 2026.
+Every amount, fee sum and total is limited to 1,000,000,000 paise (₹1 crore) in the calculator, the importer and the database. PostgreSQL integers end at 2,147,483,647. The largest cart the dataset allows is 75,930,000 paise.
+
+## TD-31 — Orders are copied from the approved confirmation
+**Status:** Accepted. **Date:** 22 Dec 2026.
+- `placeOrder` is the only code that creates orders, and `changeCart` the only code that changes carts. Both are internal functions in `packages/db/src/orders.ts` that lock the cart row, so they cannot overlap.
+- If the cart, a price or the restaurant's open status changed after approval, the order is refused and needs a new preview and approval. An approved order is never adjusted.
+- Repeating a successful call returns the same order.
+- The database rejects an order that differs from its confirmation or whose confirmation is not approved and used: `order.placed_at` must equal `confirmation.consumed_at`.
+- The dataset has no per-dish availability, so only the restaurant's `is_open` can make a dish unavailable.
+
+## TD-30 — Fixed fees only
+**Status:** Accepted. **Date:** 22 Dec 2026.
+Percentage fees are deferred: no requirement needs them, evaluator accounts pay no fees and demo fees are simulated. `fee_rule` has no percentage column, and fee and offer kinds are limited to those the calculator supports.
+
 ## TD-29 — Migrations and imports name their target
 **Status:** Accepted. **Date:** 22 Dec 2026.
 `db:migrate` and `db:import` print the host and database the driver resolved and stop before connecting unless `--target host/database` names the same one. A variable's name or a branch label is never treated as proof of the target.

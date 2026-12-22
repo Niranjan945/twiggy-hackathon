@@ -8,10 +8,11 @@ Milestone 1, the foundation, is built and tested locally:
 
 - PostgreSQL schema, first migration, dataset import and validation
 - Exact pricing calculator, in integer paise
+- Internal functions to change a cart and place an approved order, not yet reachable from outside
 - API with `/health` and `/ready`
 - Placeholder web page
 
-Not built yet: login, carts and orders through an API, MCP tools, the chat agent and voice. The hosted database has no tables yet.
+Not built yet: login, order preview and approval, carts and orders through an API, MCP tools, the chat agent and voice. The hosted database has no tables yet.
 
 ## Setup
 
@@ -25,6 +26,12 @@ pnpm build:web
 ```
 
 Tests use an in-memory database and need no credentials. The competition dataset is private: place it in `DataSet/twiggy_genie_v1/`. Without it, the full import test is reported as skipped.
+
+The in-memory database has one connection, so it cannot prove that simultaneous orders are safe. To test that, create an empty, disposable database on a local PostgreSQL 18 server and run the order tests against it:
+
+```sh
+TEST_DATABASE_URL=postgresql://user:password@localhost:5432/empty_db pnpm vitest run packages/db/src/orders.test.ts
+```
 
 To run the API, `.env.local` must contain `DATABASE_URL` (written by the Neon CLI). Then:
 
@@ -61,7 +68,7 @@ pnpm db:validate                          # read-only: compare the database with
 | `apps/api` | Fastify API |
 | `apps/web` | Next.js web app |
 | `packages/core` | Pricing calculator |
-| `packages/db` | Schema, migrations, dataset import |
+| `packages/db` | Schema, migrations, dataset import, cart and order functions |
 | `data/evaluation` | Known prompt injections in the dataset, used as test cases |
 | `twiggy_genie_documentation_pack` | Plans and decisions; start with `00_READ_ME.md` |
 

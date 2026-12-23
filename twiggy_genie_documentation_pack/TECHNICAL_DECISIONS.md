@@ -2,6 +2,36 @@
 
 Each entry: decision, status, reason, consequences. Status is one of **Accepted**, **Proposed (needs PoC)** or **Superseded**. Newest first.
 
+## TD-41 — Voice is required, and built last
+**Status:** Proposed (team decision). **Date:** 23 Dec 2026.
+The 23 December brief lists voice as mandatory; TD-27 made it optional. Proposal: push-to-talk voice is required for submission, but the order in TD-27 stays. It starts only when text ordering works in the deployed app, and no later than midday on 26 December.
+
+## TD-40 — `/mcp` keeps no session
+**Status:** Accepted. **Date:** 23 Dec 2026.
+The MCP specification of 28 July 2026 removed sessions. Every request carries the bearer token, any instance can answer it, and `Origin` is validated. Test with older clients too.
+
+## TD-39 — Global AI spending cap
+**Status:** Accepted. **Date:** 23 Dec 2026. Replaces the $5 daily cap in TD-05's cost model.
+$2.50 a day and $80 in total, across all users. $5 a day until 31 January would exceed the $100 credit, and anyone can create accounts through `/api/eval/token`, so per-user limits are not enough.
+
+## TD-38 — No Redis; an in-process cache only if measurements need it
+**Status:** Accepted. **Date:** 23 Dec 2026.
+A search takes 0.45 ms in PostgreSQL and the catalogue is 0.6 MB. Rules for a later cache are in `11_ARCHITECTURE_REVIEW.md` §4. Carts, confirmations, orders, tokens and preferences are never cached.
+
+## TD-37 — Host the API on Vercel, beside the web app
+**Status:** Proposed (needs approval and a deployment test). **Date:** 23 Dec 2026.
+Railway's trial would end before 31 January, and its Free plan sleeps and may answer `502` when woken. Vercel supports Fastify and one chosen region on Hobby. Test first: the pnpm workspace builds, `/mcp` streams, the pool behaves (`attachDatabasePool`), and the plan's terms allow it. Fallback: Railway Free in Singapore, or Hobby at $5 a month if the team can pay.
+
+## TD-36 — Restricted login and time limits on the database role
+**Status:** Accepted; applying it to Neon needs approval. **Date:** 23 Dec 2026.
+- The API logs in as `twiggy_app` (`packages/db/sql/app-role.sql`). It cannot change prices, approved totals or placed orders, delete an order directly, or disable triggers. Deleting a user still deletes their orders. Migrations and imports keep the owner.
+- Time limits are 3 s for locks, 5 s per statement and 10 s idle in a transaction. They are set on the role because Neon silently ignores them when the client sends them.
+- The pool stays at 5 with a 5 s wait until the deployed API is measured.
+
+## TD-35 — Everything runs in Singapore
+**Status:** Accepted. **Date:** 23 Dec 2026.
+Neon has no Mumbai region. Placing an order takes 12 round trips: about 600 ms from India (measured). The API and web server therefore run in Singapore (`sin1`), next to the database. Bedrock is still called through `ap-south-1`; compare `ap-southeast-1` in the PoC.
+
 ## TD-34 — Snapshots must add up, and migrations check whose database it is
 **Status:** Accepted. **Date:** 23 Dec 2026.
 - A confirmation must have items, each valid and listed once, whose price × quantity adds up to the subtotal. The check uses the hand-written function in `0002_snapshot_totals.sql`. With TD-33, this also covers every order.
@@ -134,7 +164,8 @@ The eight MCP tool names (`search_restaurants`, `get_menu`, `add_to_cart`, `view
 ## Open questions
 
 1. ~~Do the AWS credits cover Bedrock?~~ **Resolved 22 Dec 2026:** US$100 AWS Free Tier credit, valid until 12 Dec 2027; Bedrock is eligible. Remaining: confirm whether the account is on the Free or Paid plan, and whether the Free plan allows the cross-region inference profiles both Nova candidates need (PoC A1). Claude on Bedrock (Marketplace) is likely unavailable on the Free plan, so the Haiku escalation in TD-07 is unlikely to be usable.
-2. Backend hosting: Railway has no lasting free plan and the team cannot pay for hosting. Options: Railway trial credit, Render free plan (cold starts), or serving the API from Vercel functions. Decide before Day 4.
+2. Backend hosting: see TD-37. Correction, 23 Dec 2026: Railway does have a lasting Free plan ($5 monthly credit), but it sleeps.
 3. ~~Repository~~ **Resolved 22 Dec 2026:** keep this repository; rename it and make it public at submission.
 4. ~~Package manager~~ **Resolved 22 Dec 2026:** pnpm workspaces.
 5. Does Vercel OIDC federation to AWS work for the deployed agent route? (PoC)
+6. All other open questions: `11_ARCHITECTURE_REVIEW.md` §10.

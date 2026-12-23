@@ -29,16 +29,8 @@ https://d2ufls9ug2ki79.cloudfront.net/uploaded/1797832421911-twiggy_genie_v1.zip
 
 ## Hosting risk
 
--   **Neon:** free compute may suspend after inactivity. Measure
-    cold/warm latency; use pooled runtime URL and direct migration URL
-    where needed. Upgrade to always-on compute only if measurements
-    justify it.
--   **Railway:** verify current pricing, sleep behavior, resources and
-    public networking.
--   **Vercel:** verify current plan/terms. If unsuitable, deploy Next.js
-    on Railway or another compatible Node host.
--   **Database fallback:** managed PostgreSQL on Railway or another
-    provider after checking migrations and connection handling.
+What happens when each dependency fails, and what is really implemented, is
+in `11_ARCHITECTURE_REVIEW.md` §5. Hosting choices are TD-35 and TD-37.
 
 Do not assume a free tier can host the entire system. Do not use
 scheduled pings to disguise cold starts.
@@ -110,7 +102,8 @@ claim inventory/offer/loyalty reversal if it was not actually performed.
 -   Add indexes based on actual filters and
     `EXPLAIN (ANALYZE, BUFFERS)`.
 -   Track p50/p95/p99; separate model, tool and database latency.
--   Load test progressively at 1, 5, 10 and 25 users if time allows.
+-   Load test in the stages of `11_ARCHITECTURE_REVIEW.md` §8, never
+    against the production branch.
 
 ## Scope/tooling decisions
 

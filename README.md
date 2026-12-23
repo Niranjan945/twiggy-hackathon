@@ -43,7 +43,7 @@ pnpm dev:web   # http://localhost:3000
 | Route | Meaning |
 |---|---|
 | `GET /health` | The process is running. Never uses the database. |
-| `GET /ready` | 200 if the database answers `select 1`, otherwise 503 within about 7 seconds. |
+| `GET /ready` | 200 if the database answers `select 1`, otherwise 503 within about 7 seconds. Do not poll it: it keeps the hosted database awake and uses up its free hours. |
 
 Settings for later milestones are listed in `.env.example`. Never commit real values.
 
@@ -68,7 +68,7 @@ pnpm db:validate                          # read-only: compare the database with
 | `apps/api` | Fastify API |
 | `apps/web` | Next.js web app |
 | `packages/core` | Pricing calculator |
-| `packages/db` | Schema, migrations, dataset import, cart and order functions |
+| `packages/db` | Schema, migrations, dataset import, cart and order functions, restricted login (`sql/app-role.sql`) |
 | `data/evaluation` | Known prompt injections in the dataset, used as test cases |
 | `twiggy_genie_documentation_pack` | Plans and decisions; start with `00_READ_ME.md` |
 

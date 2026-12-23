@@ -26,7 +26,7 @@ AWS credits never pay for Sarvam or Groq.
 | Sarvam TTS `bulbul:v4-flash` | ₹2.00 per 1,000 characters | same |
 | Sarvam TTS `bulbul:v3` | ₹3.00 per 1,000 characters | same |
 
-Assumption: APAC/Global cross-region calls are billed at the source-region (Mumbai) price. Confirm in Cost Explorer after the first PoC day.
+AWS confirms that Global cross-region calls are priced by the source region (Mumbai). Check the amounts in Cost Explorer after the first PoC day.
 
 ## 3. Estimates (assumptions, not measurements)
 
@@ -46,7 +46,7 @@ Assumption: APAC/Global cross-region calls are billed at the source-region (Mumb
 
 **Per request:** `maxOutputTokens` 800; max 8 steps per turn; history limited to the last 6 turns plus a server-generated cart/constraint summary; tool results trimmed to 10–20 candidates; reasoning off unless the PoC shows it is needed.
 
-**Per user and per day (app-enforced, stored in PostgreSQL):** max 40 model steps per user per hour; daily Bedrock spend cap of $5 (alert at 50%, hard stop at 100%); daily Sarvam cap of ₹15 outside evaluation runs; Groq usage stops at its daily quota (QUOTA_EXHAUSTED → no fallback).
+**Per user and per day (app-enforced, stored in PostgreSQL):** max 40 model steps per user per hour; global Bedrock spend cap across all users of $2.50 a day and $80 in total (TD-39; alert at 50%, hard stop at 100%); daily Sarvam cap of ₹15 outside evaluation runs; Groq usage stops at its daily quota (QUOTA_EXHAUSTED → no fallback).
 
 **Voice-specific:** spoken summaries ≤ 400 characters; cache TTS for fixed phrases (greetings, "Should I place this order?"); push-to-talk cap 25 s; no TTS for long lists (the screen shows them).
 

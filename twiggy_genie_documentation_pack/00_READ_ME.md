@@ -33,6 +33,8 @@ AI provider documents (added 22 December 2026):
 14. `PROVIDER_COST_MODEL.md` --- verified prices, credit assumptions,
     per-order estimates and cost controls.
 15. `TECHNICAL_DECISIONS.md` --- decision log and open questions.
+16. `11_ARCHITECTURE_REVIEW.md` --- assessment of 23 December:
+    measurements, failure matrix, security, performance, open questions.
 
 Repository root: `README.md` --- setup, commands and status;
 `CLAUDE.md` --- working rules for Claude Code.

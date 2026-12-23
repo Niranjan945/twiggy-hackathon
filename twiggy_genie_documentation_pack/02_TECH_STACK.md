@@ -21,7 +21,8 @@
   Database hosting                    Neon (start with free tier if
                                       limits fit; measure cold starts)
 
-  Backend hosting                     Railway
+  Backend hosting                     Vercel, Singapore --- proposed
+                                      (TD-37); Railway as fallback
 
   Frontend hosting                    Vercel, subject to current
                                       plan/terms
@@ -160,16 +161,14 @@ the UI. The web app should use the same operations exposed through MCP.
     suspend after inactivity; measure cold and warm latency. Use pooled
     runtime URL and direct migration URL if required. Upgrade to
     always-on/paid compute only if measured latency threatens the demo.
--   **Railway:** backend/MCP first choice. Verify current plan pricing,
-    resource limits, sleep behavior and networking. **Open (22 Dec
-    2026):** Railway has no lasting free plan and the team has no
-    hosting budget; decide between the Railway trial, Render's free plan
-    (cold starts) or Vercel functions before Day 4
-    (`TECHNICAL_DECISIONS.md`).
--   **Vercel:** frontend first choice if current account/plan terms fit.
-    Otherwise use Railway or another compatible Node host.
--   **Database fallback:** managed PostgreSQL on Railway or another
-    provider after validating migrations and connection handling.
+-   **Region:** API, web server and database all run in Singapore
+    (TD-35).
+-   **API host:** Vercel is proposed, Railway is the fallback (TD-37).
+-   **Health checks:** hosts and monitors use `/health`. Polling `/ready`
+    keeps Neon awake and would use up its free compute-hours.
+-   **Database outage:** there is no second live database. Ordering stops
+    until Neon returns; dumps and Neon restore cover data loss
+    (`11_ARCHITECTURE_REVIEW.md` §5).
 
 ## Observability
 
@@ -179,16 +178,14 @@ retries, error categories, token usage and estimated model cost, plus
 the provider and model that answered each step, failover events,
 speech seconds and synthesized
 characters. Measure
-p50/p95/p99. Proposed targets to validate---not guarantees---are warm
-simple API/MCP p95 under \~500 ms and DB p95 around 100--150 ms. Load
-test progressively at 1/5/10/25 users if feasible.
+p50/p95/p99. Targets and load stages: `11_ARCHITECTURE_REVIEW.md` §8.
 
 ## Explicitly deferred/rejected in Phase 1
 
   -----------------------------------------------------------------------
   Technology                          Decision
   ----------------------------------- -----------------------------------
-  Redis, Kafka                        Defer; no demonstrated need
+  Redis, Kafka                        Defer; no demonstrated need (TD-38)
 
   Elasticsearch                       Defer until PostgreSQL is measured
 

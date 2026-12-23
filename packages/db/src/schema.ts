@@ -318,7 +318,8 @@ export const confirmation = pgTable("confirmation", {
  */
 export const order = pgTable("order", {
   id: uuid("id").primaryKey().defaultRandom(),
-  userId: userId(),
+  /** Orders are kept: the database refuses to delete a user who has any. See deactivateAccount. */
+  userId: text("user_id").notNull().references(() => user.id, { onDelete: "restrict" }),
   /** Unique, so repeating place_order cannot create a second order. */
   confirmationId: uuid("confirmation_id").notNull().unique(),
   /** Unique, so previewing one cart twice cannot create two orders. */

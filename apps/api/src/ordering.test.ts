@@ -109,6 +109,8 @@ describe("search and menu", () => {
     expect(await ids("query=paneer%20biryani&sort=price")).toEqual(["D0007", "D0001"]);
     expect(await ids("max_price=150&query=paneer")).toEqual(["D0007"]);
     expect(await ids("min_spice=4")).toEqual(["D0005"]);
+    // A real model searched for "spicy", which no dish is called.
+    expect(await ids("min_spice=4&query=something%20spicy")).toEqual(["D0005"]);
     expect(await ids("max_delivery_minutes=16")).toEqual(["D0004"]);
   });
 

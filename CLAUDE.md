@@ -1,6 +1,6 @@
 # Twiggy Genie — instructions for Claude Code
 
-AI food-ordering agent for the India AI Open competition (deadline in the brief: 27 Dec 2026, 11:59 PM IST). Planning docs live in `twiggy_genie_documentation_pack/`; read `00_READ_ME.md` first. Decisions are logged in `TECHNICAL_DECISIONS.md`.
+AI food-ordering agent for the India AI Open competition (public rules page, read 23 Dec 2026: submit by **26 Dec 2026, 11:59 PM**; our notes said 27 Dec, so work to the 26th). Planning docs live in `twiggy_genie_documentation_pack/`; read `00_READ_ME.md` first. Decisions are logged in `TECHNICAL_DECISIONS.md`.
 
 ## Current phase
 
@@ -24,7 +24,7 @@ Milestone 1 is merged. The ordering API, `/mcp`, dataset evaluations, chat agent
 - Change carts only with `changeCart` and create orders only with `placeOrder` (`packages/db/src/orders.ts`). Both the preview and `placeOrder` check diet and allergens, with `safetyProblem` (`packages/core/src/policy`). `packages/db/drizzle/0001_order_integrity.sql` and the function in `0002_snapshot_totals.sql` protect orders; they are hand-written, so never regenerate them. Never edit an applied migration (TD-33, TD-34). Validate offers with `parseOffer` before inserting them (TD-30, TD-31).
 - The eight tools are defined once, in `apps/api/src/operations.ts`; REST and MCP both run them. Never return restaurant descriptions: they hold prompt injections. `place_order` never approves anything: approval is saved by the web button, or by the person's answer in their MCP app (`apps/api/src/approval.ts`, TD-43). `user_approved` counts only for evaluator accounts.
 - API, web server and Neon all run in Singapore. No Redis (TD-35, TD-38).
-- After a timeout, repeat `placeOrder` only with the same confirmation ID. Set database time limits on the role: Neon ignores them from the client (TD-36). A migration that adds a table also updates `packages/db/sql/app-role.sql`.
+- After a timeout, repeat `placeOrder` only with the same confirmation ID. Set database time limits on the role: Neon ignores them from the client (TD-36). A migration that adds a table also updates `packages/db/sql/app-role.sql` and `rollback.sql`. Never delete users: close them with `deactivateAccount` (TD-44). `0004_keep_order_history.sql` holds a hand-written function: never regenerate it (TD-45).
 
 ## Stack
 

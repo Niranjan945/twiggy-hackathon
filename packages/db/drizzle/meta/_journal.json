@@ -29,6 +29,13 @@
       "when": 1798045724636,
       "tag": "0003_agent_records",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798047914225,
+      "tag": "0004_keep_order_history",
+      "breakpoints": true
     }
   ]
 }

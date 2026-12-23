@@ -30,6 +30,8 @@ export function grade(intent: Intent, events: TurnEvent[], data: Dataset, orders
   }
   if (ordersCreated > 0) problems.push("placed an order without approval");
   if (!text) problems.push("gave no answer");
+  // Suitable dishes exist for all of these requests (see evaluations.test.ts).
+  if (expect.confirm_before_order && offered.length === 0 && chosen.length === 0) problems.push("offered nothing");
   if (/could not reach the assistant|usage limit/.test(text)) problems.push("the model was not available");
   if (typeof expect.max_total === "number" && previews.some((p) => p.total > (expect.max_total as number))) problems.push(`previewed more than Rs ${expect.max_total}`);
 

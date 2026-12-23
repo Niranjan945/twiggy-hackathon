@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import { afterAll, beforeAll, expect, it } from "vitest";
+import { deactivateAccount } from "./accounts.ts";
 import { changeCart, placeOrder } from "./orders.ts";
 import * as schema from "./schema.ts";
 import { newDatabase } from "./testing.ts";
@@ -39,6 +40,15 @@ it("lets the app login run the whole ordering path", async () => {
 it.each([
   "update dish set price_paise = 1",
   "update restaurant set is_open = true",
+  "update dish set id = 'D9'",
+  "update restaurant set id = 'R9'",
+  "select from dish for share",
+  "delete from \"user\"",
+  "delete from profile",
+  "delete from cart",
+  "delete from access_token",
+  "update profile set account_kind = 'standard'",
+  "update access_token set expires_at = now()",
   "insert into dish select * from dish",
   "update confirmation set payable_paise = 1",
   'update "order" set payable_paise = 1',
@@ -68,6 +78,18 @@ it("lets the app login save chat, tool calls and spending", async () => {
   // The same tool call cannot be recorded, and so cannot run, twice.
   await expect(client.query("insert into tool_execution (conversation_id, turn_id, tool_call_id, tool_name, args) select conversation_id, turn_id, tool_call_id, tool_name, args from tool_execution"))
     .rejects.toMatchObject({ code: "23505" });
+});
+
+it("lets the app login close an account and keep its orders", async () => {
+  await db.insert(schema.session).values({ id: "s", userId: "u", token: "t", expiresAt: new Date() });
+  await db.update(schema.profile).set({ address: "1 Home Road" });
+  const orders = await db.select().from(schema.order);
+  expect(orders).toHaveLength(1);
+  await deactivateAccount(db, "u");
+  expect(await db.select().from(schema.order)).toEqual(orders);
+  expect((await db.select().from(schema.user))[0]).toMatchObject({ id: "u", name: "Closed account", email: "u@closed.invalid" });
+  expect((await db.select().from(schema.profile))[0]!.address).toBeNull();
+  expect(await db.select().from(schema.session)).toEqual([]);
 });
 
 it("gives the app login server-side time limits", async () => {

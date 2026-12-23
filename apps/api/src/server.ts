@@ -11,7 +11,8 @@ const env = z.object({
   SIMULATOR_SPEED: z.coerce.number().min(1).max(100).default(1),
 }).parse(process.env);
 
-const { db, pool } = createDb(requireDatabaseUrl());
+// The restricted login, once scripts/create-app-role.ts has made it.
+const { db, pool } = createDb(requireDatabaseUrl(false, process.env.APP_DATABASE_URL ?? process.env.DATABASE_URL));
 const app = buildApp({
   logger: true, checkDatabase: () => checkDatabase(pool), db,
   candidates: candidatesFromEnv(process.env),

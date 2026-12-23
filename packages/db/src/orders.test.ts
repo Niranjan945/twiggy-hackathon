@@ -422,15 +422,16 @@ describe("direct SQL that bypasses placeOrder", () => {
     for (const items of [{}, "x", 1, null]) await expect(confirm({ items: items as never })).rejects.toThrow();
   });
 
-  it("still allows a matching order, edits before use, cancelling and deleting a user", async () => {
+  it("still allows a matching order, edits before use and cancelling, but not deleting the user", async () => {
     confirmationId = await confirm({ items: [{ ...two, quantity: 5 }] });
     await db.update(schema.confirmation).set({ items }).where(eq(schema.confirmation.id, confirmationId));
     orderId = await insertOrder(confirmationId, items);
     expect((await state()).items).toHaveLength(2);
     await db.update(schema.order).set({ cancelledAt: sql`now()` }).where(eq(schema.order.id, orderId));
     expect((await state()).order[0]!.cancelledAt).not.toBeNull();
-    await db.delete(schema.user).where(eq(schema.user.id, userId));
-    expect(await state()).toEqual({ order: [], items: [], confirmation: [] });
+    const before = await state();
+    await rejectedBy(db.delete(schema.user).where(eq(schema.user.id, userId)), "order_user_id_user_id_fk");
+    expect(await state()).toEqual(before);
   });
 });
 
@@ -483,6 +484,34 @@ describe(serverUrl ? "simultaneous calls" : "simultaneous calls (in memory they 
       const lines = order ? await db.select().from(schema.orderItem).where(eq(schema.orderItem.orderId, order.id)) : [];
       expect(lines).toHaveLength(order ? 2 : 0);
     }
+  });
+
+  it.runIf(serverUrl)("an order waits for a price change in progress, then refuses", async () => {
+    const id = await confirm();
+    let placing: Promise<unknown>;
+    await db.transaction(async (tx) => {
+      await tx.update(schema.dish).set({ pricePaise: sql`${schema.dish.pricePaise} + 1` }).where(eq(schema.dish.id, "D1"));
+      placing = place(id).then(() => "placed", (e: Error & { code?: string }) => e.code);
+      expect(await Promise.race([placing, new Promise((resolve) => setTimeout(resolve, 500, "waiting"))])).toBe("waiting");
+    });
+    expect(await placing!).toBe("price_changed");
+    expect(await orders()).toEqual([]);
+    await db.update(schema.dish).set({ pricePaise: sql`${schema.dish.pricePaise} - 1` }).where(eq(schema.dish.id, "D1"));
+  });
+
+  it.runIf(serverUrl).each([
+    ["a price", () => sql`update dish set price_paise = price_paise + 1 where id = 'D1'`, "55P03"],
+    ["the opening status", () => sql`update restaurant set is_open = false where id = 'R1'`, "55P03"],
+    ["a dish of another cart", () => sql`update dish set price_paise = price_paise where id = 'D4'`, undefined],
+  ] as const)("while an order is being placed, changing %s has to wait only if the order uses it", async (_name, change, code) => {
+    await db.transaction(async (tx) => {
+      await tx.execute(sql`select lock_catalogue_for_cart(${cartId}::uuid)`);
+      const result = await db.transaction(async (other) => {
+        await other.execute(sql`set local lock_timeout = '300ms'`);
+        await other.execute(change());
+      }).then(() => undefined, (e: Error) => (e.cause as { code?: string }).code);
+      expect(result).toBe(code);
+    });
   });
 
   it("simultaneous cart changes each count", async () => {

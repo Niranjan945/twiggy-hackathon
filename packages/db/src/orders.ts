@@ -131,7 +131,10 @@ export async function placeOrder(db: Db, input: { userId: string; confirmationId
       throw new OrderingError("account_changed");
     }
 
-    const [seller] = await tx.select().from(restaurant).where(eq(restaurant.id, approved.restaurantId)).for("share");
+    // From here until commit, nobody can change this restaurant or these dishes. A function owned by the
+    // database owner takes the locks, because the app's login may only read them (0004_keep_order_history.sql).
+    await tx.execute(sql`select lock_catalogue_for_cart(${approved.cartId}::uuid)`);
+    const [seller] = await tx.select().from(restaurant).where(eq(restaurant.id, approved.restaurantId));
     if (!seller?.isOpen) throw new OrderingError("restaurant_closed");
 
     const snapshot = snapshotSchema.safeParse(approved);
@@ -142,7 +145,7 @@ export async function placeOrder(db: Db, input: { userId: string; confirmationId
     const lines = (await tx.select({ dishId: dish.id, name: dish.name, unitPricePaise: dish.pricePaise, quantity: cartItem.quantity, prepMinutes: dish.prepMinutes,
       vegType: dish.vegType, jainFriendly: dish.jainFriendly, allergens: dish.allergens })
       .from(cartItem).innerJoin(dish, eq(dish.id, cartItem.dishId))
-      .where(eq(cartItem.cartId, approved.cartId)).for("share", { of: dish })).sort(byDish);
+      .where(eq(cartItem.cartId, approved.cartId))).sort(byDish);
     if (lines.length !== items.length || lines.some((l, i) => l.dishId !== items[i]!.dishId || l.quantity !== items[i]!.quantity)) {
       throw new OrderingError("cart_changed");
     }

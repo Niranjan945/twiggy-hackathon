@@ -2,6 +2,14 @@
 
 Each entry: decision, status, reason, consequences. Status is one of **Accepted**, **Proposed (needs PoC)** or **Superseded**. Newest first.
 
+## TD-45 — The app only reads the catalogue
+**Status:** Accepted. **Date:** 23 Dec 2026.
+PostgreSQL allows a row lock only with UPDATE on the table, so the app's login had `UPDATE (id)` on `restaurant` and `dish`. Now `lock_catalogue_for_cart` takes the same locks as the owner. It changes nothing and locks only what is in one cart. Dropping the lock was rejected: a price could then change between the check and the order.
+
+## TD-44 — Accounts are closed, not deleted
+**Status:** Accepted. **Date:** 23 Dec 2026.
+The database refuses to delete a user who has orders, even for the owner, and the app cannot delete any user. `deactivateAccount` removes the name, email, address and sign-in data and keeps the orders. Cost: the address inside past orders and chat messages stay until the owner erases them on request.
+
 ## TD-43 — The server asks the person, not the model
 **Status:** Accepted, except the rule for test accounts, which is **Proposed (needs the organisers' contract)**. **Date:** 23 Dec 2026.
 `place_order` only runs with an approval already saved on the server. The tool's `user_approved` flag is a model's claim.
@@ -37,7 +45,7 @@ Railway's trial would end before 31 January, and its Free plan sleeps and may an
 
 ## TD-36 — Restricted login and time limits on the database role
 **Status:** Accepted; applying it to Neon needs approval. **Date:** 23 Dec 2026.
-- The API logs in as `twiggy_app` (`packages/db/sql/app-role.sql`). It cannot change prices, approved totals or placed orders, delete an order directly, or disable triggers. Deleting a user still deletes their orders. Migrations and imports keep the owner.
+- The API logs in as `twiggy_app` (`packages/db/sql/app-role.sql`). It cannot change prices, approved totals or placed orders, delete a user, cart or order, or disable triggers. Migrations and imports keep the owner.
 - Time limits are 3 s for locks, 5 s per statement and 10 s idle in a transaction. They are set on the role because Neon silently ignores them when the client sends them.
 - The pool stays at 5 with a 5 s wait until the deployed API is measured.
 

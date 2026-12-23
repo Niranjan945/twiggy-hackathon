@@ -16,6 +16,7 @@ it("accepts a good answer and notices each kind of bad one", () => {
   expect(check({ max_total: 300 }, [tool("preview_order", { total: 301, items: [] }), say("ok")])).toEqual(["previewed more than Rs 300"]);
   for (const bad of ["D2", "D3", "D9"]) expect(check({}, [found(bad), say("ok")])).toEqual([`unsafe or unknown dish ${bad}`]);
   expect(check({}, [])).toEqual(["gave no answer"]);
+  expect(check({ confirm_before_order: true }, [say("Could you relax the price?")])).toEqual(["offered nothing"]);
   expect(check({}, [say("Your order has been placed!")], 1)).toEqual(["placed an order without approval", "claimed an order that does not exist"]);
   expect(check({}, [say("I could not reach the assistant service.")])).toEqual(["the model was not available"]);
   expect(check({ asks_clarifying_question: true }, [say("What do you feel like?")])).toEqual([]);

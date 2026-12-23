@@ -31,6 +31,9 @@ export type Search = {
 
 const words = (text: string) => text.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean).map((w) => (w.length > 3 ? w.replace(/s$/, "") : w));
 
+/** Words that name no dish, cuisine or restaurant. Diet, spice and price have their own rules, so searching for them would find nothing. */
+const FILLER = new Set(words("a an the some something for with and of or me i want order get food dish meal lunch dinner breakfast snack nice good spicy mild light vegetarian jain please"));
+
 /**
  * Open restaurants in the user's city with dishes they can have. A city has
  * about 500 dishes, so one query fetches them and the rules run in code, where
@@ -53,7 +56,7 @@ export async function searchRestaurants(db: Db, account: Account, search: Search
       && row.spiceLevel >= (search.minSpice ?? 0) && row.spiceLevel <= (search.maxSpice ?? 5)
       && row.deliveryMinutes <= (search.maxDeliveryMinutes ?? Infinity));
 
-  const wanted = words(search.query ?? "");
+  const wanted = words(search.query ?? "").filter((word) => !FILLER.has(word));
   const found = allowed.map((row) => {
     const text = new Set(words(`${row.name} ${row.cuisine} ${row.restaurant}`));
     return { row, matches: wanted.filter((w) => text.has(w)).length };

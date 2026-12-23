@@ -3,9 +3,8 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import pg from "pg";
 import * as schema from "./schema.ts";
 
-export function requireDatabaseUrl(direct = false): string {
+export function requireDatabaseUrl(direct = false, url = process.env[direct ? "DATABASE_URL_UNPOOLED" : "DATABASE_URL"]): string {
   const name = direct ? "DATABASE_URL_UNPOOLED" : "DATABASE_URL";
-  const url = process.env[name];
   if (!url) throw new Error(`${name} is not set`);
   // The error from new URL() would carry the whole string, password included.
   if (!URL.canParse(url)) throw new Error(`${name} is not a valid URL`);

@@ -65,9 +65,11 @@ These use `DATABASE_URL_UNPOOLED` from `.env.local` and print the real host and 
 
 ```sh
 pnpm db:generate                          # create a migration after a schema change; no connection
-pnpm db:inspect                           # read-only: tables and row counts
+pnpm db:inspect                           # read-only: everything in the database, with row counts
 pnpm db:migrate --target <host>/<database>
 pnpm db:import --target <host>/<database>
+pnpm db:app-role --target <host>/<database>   # restricted login; saves APP_DATABASE_URL in .env.local
+pnpm db:rollback --target <host>/<database>   # undo all of it; refuses once there are accounts or orders
 pnpm db:validate                          # read-only: compare the database with the dataset
 ```
 

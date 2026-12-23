@@ -3,8 +3,9 @@
 **Planning window:** 22--27 December 2026\
 **Target:** working end-to-end project on 25 December; 26 December for
 evaluations, voice and hardening.\
-**Deadline stated in the competition brief:** 27 December 2026, 11:59 PM
-IST.
+**Deadline:** the public rules page (acciojob.com/aiopen/rules, read on 23
+December) says **26 December 2026, 11:59 PM**, and late work is not scored. Our
+notes and the contest's landing page say 27 December. Work to the 26th.
 
 This is an aggressive sprint. If work slips, cut optional scope before
 cutting security, order correctness or evaluation work.

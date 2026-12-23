@@ -71,5 +71,21 @@ export async function authenticate(db: Db, token: string): Promise<Account | nul
   return account ?? null;
 }
 
+/**
+ * Closes an account but keeps its orders. Removes the name, email, address and
+ * every way to sign in. Not removed: the address inside past orders, which are
+ * frozen, and chat messages. Erasing those takes the database owner.
+ */
+export async function deactivateAccount(db: Db, userId: string): Promise<void> {
+  await db.transaction(async (tx) => {
+    await tx.update(schema.user).set({ name: "Closed account", email: `${userId}@closed.invalid`, emailVerified: false, image: null, updatedAt: sql`now()` })
+      .where(eq(schema.user.id, userId));
+    await tx.update(schema.profile).set({ address: null, lat: null, lng: null, updatedAt: sql`now()` }).where(eq(schema.profile.userId, userId));
+    await tx.update(schema.accessToken).set({ revokedAt: sql`now()` }).where(and(eq(schema.accessToken.userId, userId), isNull(schema.accessToken.revokedAt)));
+    await tx.delete(schema.session).where(eq(schema.session.userId, userId));
+    await tx.delete(schema.account).where(eq(schema.account.userId, userId));
+  });
+}
+
 /** An evaluator's budget is a ceiling. For everyone else the saved budget is only a target. */
 export const hardBudget = (account: Account) => (account.accountKind === "evaluator" ? account.defaultBudgetPaise : null);

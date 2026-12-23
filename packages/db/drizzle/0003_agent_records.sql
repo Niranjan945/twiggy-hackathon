@@ -46,7 +46,6 @@ CREATE TABLE "tool_execution" (
 	CONSTRAINT "tool_execution_finished" CHECK (("tool_execution"."status" = 'started') = ("tool_execution"."finished_at" is null))
 );
 --> statement-breakpoint
-ALTER TABLE "access_token" ADD COLUMN "channel" "approval_method" DEFAULT 'mcp_client' NOT NULL;--> statement-breakpoint
 ALTER TABLE "chat_message" ADD CONSTRAINT "chat_message_conversation_id_conversation_id_fk" FOREIGN KEY ("conversation_id") REFERENCES "public"."conversation"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "conversation" ADD CONSTRAINT "conversation_user_id_user_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."user"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "provider_usage" ADD CONSTRAINT "provider_usage_user_id_user_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."user"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint

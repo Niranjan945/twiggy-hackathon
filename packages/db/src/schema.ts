@@ -107,8 +107,6 @@ export const accessToken = pgTable("access_token", {
   id: uuid("id").primaryKey().defaultRandom(),
   userId: userId(),
   tokenHash: text("token_hash").notNull().unique(),
-  /** Where the token is used. A web token cannot approve an order through a tool call (TD-24). */
-  channel: approvalMethodEnum("channel").notNull().default("mcp_client"),
   expiresAt: at("expires_at").notNull(),
   revokedAt: at("revoked_at"),
   createdAt: createdAt(),

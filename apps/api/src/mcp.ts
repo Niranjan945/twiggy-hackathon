@@ -1,6 +1,7 @@
 import { toNodeHandler } from "@modelcontextprotocol/node";
 import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
 import type { FastifyInstance } from "fastify";
+import { approvalQuestion } from "./approval.ts";
 import { ApiError, errorBody, toApiError } from "./errors.ts";
 import { operations, type Context } from "./operations.ts";
 
@@ -15,8 +16,12 @@ function serverFor(context: Context, log: (error: unknown) => void) {
     server.registerTool(name, {
       title: o.title, description: o.description, inputSchema: o.input,
       annotations: { readOnlyHint: o.readOnly, destructiveHint: o.destructive ?? false, openWorldHint: false },
-    }, async (input: unknown) => {
+    }, async (input: unknown, ctx) => {
       try {
+        if (name === "place_order") {
+          const question = await approvalQuestion(context, input, ctx.mcpReq);
+          if (question) return question;
+        }
         const result = await o.run(context, input) as Record<string, unknown>;
         return { content: [{ type: "text" as const, text: JSON.stringify(result) }], structuredContent: result };
       } catch (error) {

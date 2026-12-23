@@ -68,7 +68,7 @@ export async function placeOrder(token: string, preview: Preview, highValue: boo
   await call(`/confirmations/${id}/approve`, token, { high_value_approved: highValue });
   for (let attempt = 1; ; attempt++) {
     try {
-      return await call<Order>("/orders", token, { confirmation_id: id, user_approved: true, high_value_approved: highValue });
+      return await call<Order>("/orders", token, { confirmation_id: id });
     } catch (error) {
       if (!(error instanceof RequestError && error.status >= 500) || attempt === 3) throw error;
       await new Promise((resolve) => setTimeout(resolve, 1_000 * attempt));

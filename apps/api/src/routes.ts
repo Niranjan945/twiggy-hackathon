@@ -50,12 +50,12 @@ export function registerRoutes(app: FastifyInstance, options: { db: Db; contextF
   serve("GET", "/api/orders/:id", "track_order", (r) => ({ order_id: params(r).id }));
   serve("POST", "/api/orders/:id/cancel", "cancel_order", (r) => ({ order_id: params(r).id }));
 
-  /** The user's own click. Deliberately not an MCP tool, so the web agent cannot approve its own orders. */
+  /** The user's own click. Deliberately not a tool, so the chat agent cannot approve its own orders. */
   app.post("/api/confirmations/:id/approve", async (request) => {
     const { account } = await contextFor(request.headers.authorization);
     const { high_value_approved } = z.object({ high_value_approved: z.boolean().default(false) }).parse(body(request));
     const approved = await approveConfirmation(db, {
-      userId: account.userId, confirmationId: z.uuid().parse(params(request).id), via: account.channel, highValue: high_value_approved,
+      userId: account.userId, confirmationId: z.uuid().parse(params(request).id), via: "web", highValue: high_value_approved,
     });
     if (!approved) throw new ApiError(409, "nothing_to_approve", "This preview has expired or was already used. Preview the order again.");
     return { approved: true };

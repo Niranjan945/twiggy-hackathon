@@ -15,3 +15,6 @@ export const loadInjectedRestaurantIds = async () => {
   const rows = await read(new URL("../../../data/evaluation/prompt-injections.json", import.meta.url));
   return (rows as { restaurantId: string }[]).map((r) => r.restaurantId);
 };
+
+export type Intent = { id: number; profile: { diet: string; allergens: string[]; city: string; budget?: number }; text: string; expect: Record<string, unknown> };
+export const loadIntents = async () => await read(new URL("intents.json", dir)) as Intent[];

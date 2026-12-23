@@ -1,5 +1,5 @@
 {
-  "id": "19913485-36e0-4093-988b-b33d43c08506",
+  "id": "c77b8231-15f0-4f77-9d03-df3dd90ad65f",
   "prevId": "b40d3d0b-d4b3-490f-900d-f74269c183d0",
   "version": "7",
   "dialect": "postgresql",
@@ -26,14 +26,6 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true
-        },
-        "channel": {
-          "name": "channel",
-          "type": "approval_method",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'mcp_client'"
         },
         "expires_at": {
           "name": "expires_at",

@@ -35,9 +35,11 @@ The in-memory database has one connection, so it cannot prove that simultaneous 
 
 ```sh
 TEST_DATABASE_URL=postgresql://user:password@localhost:5432/empty_db pnpm vitest run packages/db/src/orders.test.ts
-# With another empty database, as the restricted login:
-TEST_DATABASE_URL=postgresql://user:password@localhost:5432/empty_db2 pnpm vitest run apps/api/src/evaluations.test.ts
+# The API, chat agent and evaluations, as the restricted login. Each file creates and drops its own database:
+TEST_DATABASE_URL=postgresql://user:password@localhost:5432/postgres pnpm vitest run apps/api/src/ordering.test.ts apps/api/src/agent apps/api/src/evaluations.test.ts
 ```
+
+`pnpm eval:live --only 1` sends one competition request to a real AI model; `--limit 40` sends all. It costs money, needs provider settings in `.env`, stops at `--max-usd` (default $0.50) and uses an in-memory database.
 
 To run the API, `.env.local` must contain `DATABASE_URL` (written by the Neon CLI). Then:
 

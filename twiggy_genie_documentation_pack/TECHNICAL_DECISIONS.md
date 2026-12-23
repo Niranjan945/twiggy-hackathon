@@ -2,9 +2,18 @@
 
 Each entry: decision, status, reason, consequences. Status is one of **Accepted**, **Proposed (needs PoC)** or **Superseded**. Newest first.
 
+## TD-43 — The server asks the person, not the model
+**Status:** Accepted, except the rule for test accounts, which is **Proposed (needs the organisers' contract)**. **Date:** 23 Dec 2026.
+`place_order` only runs with an approval already saved on the server. The tool's `user_approved` flag is a model's claim.
+- **The MCP app can ask its user** (elicitation, protocol 2026-07-28): the server sends the saved order to the app, which shows it to the person. The flag is ignored. Above ₹2,000 there is a second question.
+- **It cannot ask, real account:** refused. The person approves in the web app.
+- **It cannot ask, `/api/eval/token` account:** the flag is accepted, because an automated test has no person. A call with only `confirmation_id` is refused.
+- An app can still lie about its user. No server can rule that out.
+- Open: our notes only paraphrase the competition's tool contract and give no argument lists.
+
 ## TD-42 — The model cannot approve an order
 **Status:** Accepted, follows TD-24. **Date:** 23 Dec 2026.
-Every tool the chat agent calls counts as a web call, whatever token the user has, so `place_order` needs the approval saved by the button. A typed "yes" is not enough. An outside MCP client must send `user_approved: true`, which the server cannot verify. A caller that sends only `confirmation_id` is refused.
+No tool can save an approval, so our chat agent cannot either. A typed "yes" is not enough: the web button is needed.
 
 ## TD-41 — Voice is required, and built last
 **Status:** Accepted by the team. **Date:** 23 Dec 2026.

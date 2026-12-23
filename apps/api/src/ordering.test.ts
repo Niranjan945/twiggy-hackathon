@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { AddressInfo } from "node:net";
-import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
-import { issueToken, schema, type Db } from "@twiggy/db";
+import { Client, StreamableHTTPClientTransport, type ClientOptions } from "@modelcontextprotocol/client";
+import { authenticate, issueToken, schema, type Db } from "@twiggy/db";
 import { createTestDb, INJECTION } from "@twiggy/db/testing";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildApp } from "./app.ts";
@@ -36,7 +36,12 @@ async function newUser(over = {}): Promise<string> {
 }
 const add = (token: string, dish_id: string, over = {}) => call("POST", "/api/cart/items", token, { dish_id, ...over });
 const preview = (token: string, over = {}) => call("POST", "/api/orders/preview", token, over);
-const place = (token: string, confirmation_id: string, over = {}) => call("POST", "/api/orders", token, { confirmation_id, user_approved: true, ...over });
+const order = (token: string, confirmation_id: string, over = {}) => call("POST", "/api/orders", token, { confirmation_id, ...over });
+/** The user's click on Approve, then the order. */
+async function place(token: string, confirmation_id: string, over = {}) {
+  await call("POST", `/api/confirmations/${confirmation_id}/approve`, token, over);
+  return order(token, confirmation_id);
+}
 const refusal = ({ status, body }: { status: number; body: Json }) => [status, body.error?.code];
 const orderCount = async () => (await db.select().from(schema.order)).length;
 
@@ -75,9 +80,9 @@ describe("POST /api/eval/token", () => {
 
 it("rejects missing, invented, expired and revoked tokens on every protected route", async () => {
   const [expired, revoked] = [await newUser(), await newUser()];
-  const rows = await db.select().from(schema.accessToken);
-  await test.client.query("update access_token set expires_at = now() where id = $1", [rows.at(-2)!.id]);
-  await test.client.query("update access_token set revoked_at = now() where id = $1", [rows.at(-1)!.id]);
+  for (const [column, token] of [["expires_at", expired], ["revoked_at", revoked]] as const) {
+    await test.sql(`update access_token set ${column} = now() where user_id = $1`, [(await authenticate(db, token))!.userId]);
+  }
   const id = randomUUID();
   for (const token of [undefined, "twg_invented", expired, revoked]) {
     for (const [method, url] of [["GET", "/api/restaurants"], ["GET", "/api/restaurants/R001/menu"], ["GET", "/api/cart"], ["POST", "/api/cart/items"], ["POST", "/api/orders/preview"],
@@ -180,14 +185,14 @@ describe("preview, approval and placing", () => {
     await add(token, "D0004");
     const first = (await preview(token)).body.confirmation_id;
     const before = await orderCount();
-    expect(refusal(await place(token, first, { user_approved: false }))).toEqual([409, "not_approved"]);
-    expect(refusal(await place(token, first, { user_approved: undefined }))).toEqual([400, "invalid_request"]);
+    // Claims in the request are not an approval, not even on this side of MCP.
+    for (const claim of [{}, { user_approved: true, high_value_approved: true }]) expect(refusal(await order(token, first, claim))).toEqual([409, "not_approved"]);
     expect(refusal(await place(token, randomUUID()))).toEqual([404, "confirmation_not_found"]);
     expect(refusal(await place(token, "pre-approved"))).toEqual([400, "invalid_request"]);
     await add(token, "D0004");
     expect(refusal(await place(token, first))).toEqual([409, "cart_changed"]);
     const second = (await preview(token)).body.confirmation_id;
-    await test.client.query("update confirmation set expires_at = clock_timestamp() where id = $1", [second]);
+    await test.sql("update confirmation set expires_at = clock_timestamp() where id = $1", [second]);
     expect(refusal(await place(token, second))).toEqual([409, "confirmation_expired"]);
     expect(await orderCount()).toBe(before);
   });
@@ -215,25 +220,14 @@ describe("preview, approval and placing", () => {
     expect((await preview(small)).body.error).toMatchObject({ code: "over_budget", needs_extra_confirmation: true });
   });
 
-  it("does not accept a web agent's word: only the user's click approves", async () => {
-    await newUser();
-    const [user] = (await db.select().from(schema.profile)).slice(-1);
-    const web = await issueToken(db, user!.userId, "web");
-    await add(web, "D0004");
-    const { confirmation_id } = (await preview(web)).body;
-    expect(refusal(await place(web, confirmation_id, { high_value_approved: true }))).toEqual([409, "not_approved"]);
-    expect((await call("POST", `/api/confirmations/${confirmation_id}/approve`, web)).body).toEqual({ approved: true });
-    expect((await place(web, confirmation_id)).body.status).toBe("PLACED");
-  });
-
   it("rechecks safety, price and opening after approval", async () => {
     const token = await newUser({ diet: "nonveg" });
     await add(token, "D0004");
     const { confirmation_id } = (await preview(token)).body;
     const change = async (change: string, undo: string, code: string) => {
-      await test.client.exec(change);
+      await test.sql(change);
       expect(refusal(await place(token, confirmation_id))).toEqual([409, code]);
-      await test.client.exec(undo);
+      await test.sql(undo);
     };
     await change("update dish set allergens = '{soy}' where id = 'D0004'; update profile set allergens = '{soy}' where diet = 'nonveg'",
       "update dish set allergens = '{}' where id = 'D0004'; update profile set allergens = '{}' where diet = 'nonveg'", "unsafe_dish");
@@ -287,8 +281,9 @@ describe("tracking and cancelling", () => {
 });
 
 describe("MCP over Streamable HTTP", () => {
-  async function connect(token: string) {
-    const client = new Client({ name: "test", version: "1.0.0" });
+  async function connect(token: string, options: ClientOptions = {}, prepare = (_client: Client) => {}) {
+    const client = new Client({ name: "test", version: "1.0.0" }, options);
+    prepare(client);
     await client.connect(new StreamableHTTPClientTransport(new URL(`${origin}/mcp`), { requestInit: { headers: { authorization: `Bearer ${token}` } } }));
     const use = async (name: string, args: Json = {}) => {
       const result = await client.callTool({ name, arguments: args }) as Json;
@@ -304,7 +299,7 @@ describe("MCP over Streamable HTTP", () => {
     expect(tools.map((t) => t.name).sort()).toEqual(["add_to_cart", "cancel_order", "get_menu", "place_order", "preview_order", "search_restaurants", "track_order", "view_cart"]);
     expect(Object.keys(operations)).toHaveLength(8);
     expect(tools.every((t) => t.description && t.inputSchema.type === "object")).toBe(true);
-    expect(tools.find((t) => t.name === "place_order")!.inputSchema.required).toEqual(["confirmation_id", "user_approved"]);
+    expect(tools.find((t) => t.name === "place_order")!.inputSchema.required).toEqual(["confirmation_id"]);
     await client.close();
   });
 
@@ -333,6 +328,92 @@ describe("MCP over Streamable HTTP", () => {
     expect((await b.use("place_order", { confirmation_id, user_approved: true })).data.error.code).toBe("confirmation_not_found");
     await a.client.close();
     await b.client.close();
+  });
+
+  describe("approval by the person, not the model", () => {
+    /** An app that can show questions. "answers" is what its person clicks, one per question. */
+    async function appWithPerson(token: string, answers: (boolean | "closed")[]) {
+      const questions: string[] = [];
+      const app = await connect(token, { capabilities: { elicitation: {} }, versionNegotiation: { mode: "auto" } }, (client) => {
+        client.setRequestHandler("elicitation/create", async ({ params }) => {
+          questions.push(params.message);
+          const next = answers.shift();
+          if (next === undefined) throw new Error("asked too often");
+          return next === "closed" ? { action: "cancel" as const } : { action: "accept" as const, content: { approve: next } };
+        });
+      });
+      const prepare = async (quantity = 1) => {
+        await app.use("add_to_cart", { dish_id: "D0004", quantity });
+        return (await app.use("preview_order")).data.confirmation_id as string;
+      };
+      // The model always claims every approval.
+      const claim = (confirmation_id: string) => app.use("place_order", { confirmation_id, user_approved: true, high_value_approved: true });
+      return { ...app, questions, prepare, claim };
+    }
+    /** A normal account: no evaluator rights. */
+    async function realUser() {
+      const token = await newUser();
+      const { userId } = (await authenticate(db, token))!;
+      await test.sql("update profile set account_kind = 'standard' where user_id = $1", [userId]);
+      return { token, userId };
+    }
+
+    it("orders only what the person accepts, and shows them the saved preview", async () => {
+      const app = await appWithPerson(await newUser(), [false, "closed", true]);
+      const id = await app.prepare(2);
+      const before = await orderCount();
+      expect((await app.claim(id)).data.error.code).toBe("declined");
+      expect((await app.claim(id)).data.error.code).toBe("declined");
+      expect(await orderCount()).toBe(before);
+      expect((await app.claim(id)).data).toMatchObject({ status: "PLACED", total: 200 });
+      expect(app.questions[0]).toBe("Approve this order?\nSpice Garden\n2 x Jain Dal: Rs 200\nTotal: Rs 200\nTo: Central Pune (no address saved)");
+      // A repeat returns the same order without asking again.
+      expect((await app.claim(id)).data.status).toBe("PLACED");
+      expect([app.questions.length, await orderCount()]).toEqual([3, before + 1]);
+      await app.client.close();
+    });
+
+    it("asks twice above Rs 2,000, and one yes is not enough", async () => {
+      const app = await appWithPerson(await newUser(), [true, false, true]);
+      const id = await app.prepare(21);
+      expect((await app.claim(id)).data.error.code).toBe("declined");
+      expect((await call("GET", "/api/orders/latest", await newUser())).status).toBe(404);
+      expect((await app.claim(id)).data.status).toBe("PLACED");
+      expect(app.questions.map((q) => q.split("\n")[0])).toEqual([
+        "Approve this order?", ...Array(2).fill("This order is above Rs 2,000. Do you really want to spend Rs 2,100?")]);
+      await app.client.close();
+    });
+
+    it("refuses a real account whose app cannot ask, whatever the model claims", async () => {
+      const { token, userId } = await realUser();
+      for (const mode of ["auto", "legacy"] as const) {
+        const app = await connect(await issueToken(db, userId), { versionNegotiation: { mode } });
+        await app.use("add_to_cart", { dish_id: "D0004" });
+        const { confirmation_id } = (await app.use("preview_order")).data;
+        const claim = () => app.use("place_order", { confirmation_id, user_approved: true, high_value_approved: true });
+        const before = await orderCount();
+        expect((await claim()).data.error.code).toBe("approval_not_possible");
+        expect(await orderCount()).toBe(before);
+        await call("POST", `/api/confirmations/${confirmation_id}/approve`, token, {});
+        expect((await claim()).data.status).toBe("PLACED");
+        await app.client.close();
+      }
+    });
+
+    it("lets a real account order when its person accepts", async () => {
+      const app = await appWithPerson((await realUser()).token, [true]);
+      expect((await app.claim(await app.prepare())).data.status).toBe("PLACED");
+      await app.client.close();
+    });
+
+    it("needs the flag from a test account whose client cannot ask", async () => {
+      const { client, use } = await connect(await newUser());
+      await use("add_to_cart", { dish_id: "D0004" });
+      const { confirmation_id } = (await use("preview_order")).data;
+      expect((await use("place_order", { confirmation_id })).data.error.code).toBe("not_approved");
+      expect((await use("place_order", { confirmation_id, user_approved: true })).data.status).toBe("PLACED");
+      await client.close();
+    });
   });
 
   it("refuses unknown browser origins", async () => {

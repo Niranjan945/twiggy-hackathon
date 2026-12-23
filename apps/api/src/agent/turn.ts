@@ -56,11 +56,10 @@ export async function runTurn(input: {
   context: Context; conversationId?: string; text: string; candidates: Candidate[]; caps: SpendingCaps; signal: AbortSignal;
   emit: (event: TurnEvent) => void; onProblem: (provider: string, errorClass: ErrorClass) => void; onError: (error: unknown) => void;
 }): Promise<void> {
-  const { context: { db, simulatorSpeed }, candidates, caps, emit, onProblem } = input;
-  // Tools called by our agent always count as web calls. The model can therefore never
-  // approve an order, not even for a token whose own MCP client is trusted to do so.
-  const account: Account = { ...input.context.account, channel: "web" };
-  const context: Context = { db, account, simulatorSpeed };
+  const { context, candidates, caps, emit, onProblem } = input;
+  const { db } = context;
+  // No tool can approve an order, so the model cannot either: that takes the button (TD-42).
+  const { account } = context;
 
   const conversationId = await openConversation(db, account.userId, input.conversationId);
   if (!conversationId) throw new ApiError(404, "conversation_not_found", "The conversation was not found.");

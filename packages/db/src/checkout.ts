@@ -50,11 +50,29 @@ export async function previewOrder(db: Db, account: Account, input: { maxTotalPa
   });
 }
 
+/** What a confirmation still needs, for asking the person. Null if it is unknown or belongs to someone else. */
+export async function reviewConfirmation(db: Db, userId: string, confirmationId: string) {
+  const { confirmation: c, restaurant } = schema;
+  const [found] = await db.select({
+    items: c.items, payablePaise: c.payablePaise, deliveryAddress: c.deliveryAddress, restaurant: restaurant.name,
+    approvedAt: c.approvedAt, highValueApprovedAt: c.highValueApprovedAt,
+    open: sql<boolean>`${c.consumedAt} is null and ${c.expiresAt} > clock_timestamp()`,
+  }).from(c).innerJoin(restaurant, eq(restaurant.id, c.restaurantId)).where(and(eq(c.id, confirmationId), eq(c.userId, userId)));
+  if (!found) return null;
+  const { open, approvedAt, highValueApprovedAt, ...shown } = found;
+  return {
+    ...shown,
+    // Nothing to ask for a used or expired confirmation: placeOrder gives the right answer.
+    needsApproval: open && !approvedAt,
+    needsHighValueApproval: open && found.payablePaise > schema.HIGH_VALUE_PAISE && !highValueApprovedAt,
+  };
+}
+
 /**
  * Records the user's own approval. Returns false if there is nothing left to
- * approve. Never call this because a model says the user agreed (TD-24).
+ * approve. Never call this because a model says the user agreed (TD-24, TD-43).
  */
-export async function approveConfirmation(db: Db, input: { userId: string; confirmationId: string; via: Account["channel"]; highValue: boolean }) {
+export async function approveConfirmation(db: Db, input: { userId: string; confirmationId: string; via: "web" | "mcp_client"; highValue: boolean }) {
   const { confirmation: c } = schema;
   const approved = await db.update(c).set({
     approvedAt: sql`coalesce(${c.approvedAt}, clock_timestamp())`,
@@ -65,18 +83,9 @@ export async function approveConfirmation(db: Db, input: { userId: string; confi
   return approved.length === 1;
 }
 
-/**
- * Places the order for a confirmation. On the web, approval must already be
- * recorded by the user's own click. An outside MCP client passes the user's
- * approval along, which does not prove that a person agreed.
- */
-export async function submitOrder(db: Db, account: Account, input: { confirmationId: string; userApproved: boolean; highValueApproved: boolean }, speed = 1) {
+/** Places the order for a confirmation whose approval is already saved. This never approves anything itself. */
+export async function submitOrder(db: Db, account: Account, confirmationId: string, speed = 1) {
   const { userId } = account;
-  const { confirmationId } = input;
-  if (account.channel === "mcp_client") {
-    if (!input.userApproved) throw new OrderingError("not_approved");
-    await approveConfirmation(db, { userId, confirmationId, via: "mcp_client", highValue: input.highValueApproved });
-  }
   const [seller] = await db.select({ lat: schema.restaurant.lat, lng: schema.restaurant.lng }).from(schema.confirmation)
     .innerJoin(schema.restaurant, eq(schema.restaurant.id, schema.confirmation.restaurantId))
     .where(and(eq(schema.confirmation.id, confirmationId), eq(schema.confirmation.userId, userId)));

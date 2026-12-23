@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "node --env-file-if-exists=../../.env --env-file-if-exists=../../.env.local --watch src/server.ts",
     "start": "node --env-file-if-exists=../../.env --env-file-if-exists=../../.env.local src/server.ts",
-    "typecheck": "tsc -p ."
+    "typecheck": "tsc -p .",
+    "eval:live": "node --env-file-if-exists=../../.env evals/live.ts"
   },
   "dependencies": {
     "@ai-sdk/amazon-bedrock": "5.0.171",

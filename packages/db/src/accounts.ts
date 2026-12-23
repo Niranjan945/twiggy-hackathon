@@ -11,7 +11,6 @@ const hashToken = (token: string) => createHash("sha256").update(token).digest("
 /** The signed-in user. Built only from the stored token, never from a request or model output. */
 export type Account = {
   userId: string;
-  channel: "web" | "mcp_client";
   accountKind: "standard" | "evaluator";
   pricingMode: "evaluator" | "demo";
   diet: Diet;
@@ -37,17 +36,17 @@ export async function findCity(db: Db, name: string): Promise<string | null> {
   return (await listCities(db)).find((city) => city.toLowerCase() === known) ?? null;
 }
 
-export async function issueToken(db: Db, userId: string, channel: Account["channel"]): Promise<string> {
+export async function issueToken(db: Db, userId: string): Promise<string> {
   const token = `twg_${randomBytes(32).toString("base64url")}`;
   await db.insert(schema.accessToken).values({
-    userId, channel, tokenHash: hashToken(token), expiresAt: sql`now() + make_interval(days => ${TOKEN_DAYS})`,
+    userId, tokenHash: hashToken(token), expiresAt: sql`now() + make_interval(days => ${TOKEN_DAYS})`,
   });
   return token;
 }
 
 /** A fresh user on dataset prices, whose budget is a hard ceiling (TD-23, TD-25). */
 export async function createEvaluator(db: Db, input: {
-  diet: Diet; allergens: Allergen[]; city: string; budgetPaise: number; channel?: Account["channel"];
+  diet: Diet; allergens: Allergen[]; city: string; budgetPaise: number;
 }): Promise<string> {
   return db.transaction(async (tx) => {
     const id = randomUUID();
@@ -56,7 +55,7 @@ export async function createEvaluator(db: Db, input: {
       userId: id, accountKind: "evaluator", pricingMode: "evaluator",
       diet: input.diet, allergens: input.allergens, city: input.city, defaultBudgetPaise: input.budgetPaise,
     });
-    return issueToken(tx, id, input.channel ?? "mcp_client");
+    return issueToken(tx, id);
   });
 }
 
@@ -64,7 +63,7 @@ export async function createEvaluator(db: Db, input: {
 export async function authenticate(db: Db, token: string): Promise<Account | null> {
   const { accessToken, profile } = schema;
   const [account] = await db.select({
-    userId: profile.userId, channel: accessToken.channel, accountKind: profile.accountKind, pricingMode: profile.pricingMode,
+    userId: profile.userId, accountKind: profile.accountKind, pricingMode: profile.pricingMode,
     diet: profile.diet, allergens: profile.allergens, city: profile.city, address: profile.address,
     lat: profile.lat, lng: profile.lng, defaultBudgetPaise: profile.defaultBudgetPaise,
   }).from(accessToken).innerJoin(profile, eq(profile.userId, accessToken.userId))

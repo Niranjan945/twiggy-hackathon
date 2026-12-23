@@ -11,11 +11,10 @@ cutting security, order correctness or evaluation work.
 
 ## Status on 23 December 2026, evening
 
-Milestone 1 is merged into `main` on GitHub (pull request 1). Neon has no
-tables. No feature after Milestone 1 has been started and no model has
-answered a request yet. **Day 2 of the original plan is not done, so the plan
-is about one day behind.** The fixes from the architecture review are not
-committed.
+Milestone 1 is merged into `main` on GitHub (pull request 1). The review fixes
+are committed in pull request 2. **Tasks 4--7 and 9 are built and tested locally**, task 9 with a mock model only,
+including on a real PostgreSQL 18.7 with the restricted login. Nothing is
+deployed, Neon has no tables, and no model has answered a request yet.
 
 ## Plan to submission
 
@@ -32,10 +31,10 @@ Work top to bottom. "Needs" names what must be finished first.
 | 5 | Search and menu with diet, allergen and budget rules; cart | 4 | 24 Dec |
 | 6 | `preview_order` with **all** safety checks, approval, `place_order`, tracking, cancelling | 5 | 24 Dec |
 | 7 | Eight MCP tools on stateless `/mcp`; two-user isolation tests | 6 | 25 Dec, midday |
-| 8 | Deploy an empty API early to test the host, then the real one | Approval of TD-37 | 24 Dec, then 25 Dec |
+| 8 | Deploy an empty API early to test the host, then the real one | A decision on TD-37 | 24 Dec, then 25 Dec |
 | 9 | Web chat with visible tools, live cart, approval button; spending cap | 2, 7 | 25 Dec |
 | 10 | 25+ evaluations: success, violations, tool calls, latency, cost | 7, 9 | 26 Dec |
-| 11 | Push-to-talk voice (required if TD-41 is approved) | 9 deployed | 26 Dec |
+| 11 | Push-to-talk voice (required, TD-41) | 9 deployed | 26 Dec |
 | 12 | README, `ARCHITECTURE.md`, AI usage log, test logins, secrets check, public repository | 10 | 27 Dec, midday |
 
 **If Bedrock still fails at midday on 24 December,** decide on another

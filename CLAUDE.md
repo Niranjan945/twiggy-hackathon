@@ -4,7 +4,7 @@ AI food-ordering agent for the India AI Open competition (deadline in the brief:
 
 ## Current phase
 
-Milestone 1, Foundation: complete and merged; Neon has no tables yet. Next steps: `06_TIMELINE.md`. Migrating or importing into Neon needs the team's approval each time. **Do not start the commerce API, MCP tools, provider adapters, voice or UI features until the team approves the next phase.**
+Milestone 1 is merged. The ordering API, `/mcp`, dataset evaluations, chat agent (`apps/api/src/agent`, tested only with a mock model) and web page are built and tested locally; nothing is deployed and Neon has no tables yet. Next steps: `06_TIMELINE.md`. Migrating or importing into Neon needs the team's approval each time. The team approved local development of the ordering features on 23 Dec 2026. Deploying, merging and paid services still need approval. Voice is mandatory but comes after the text and MCP flow works.
 
 ## Never change (competition contract)
 
@@ -21,7 +21,8 @@ Milestone 1, Foundation: complete and merged; Neon has no tables yet. Next steps
 - AI providers: Bedrock Nova 2 Lite primary, Groq `openai/gpt-oss-120b` text fallback, Sarvam for STT/TTS (see `AI_PROVIDER_ARCHITECTURE.md`). Provider SDKs are imported only inside adapters.
 - Failover is per model step; tools run only after a complete, validated step and are recorded with idempotency keys (`AI_FAILOVER_STRATEGY.md`). Never retry auth/config errors in a loop. Never pretend voice works when it doesn't.
 - Money in integer paise. PostgreSQL transactions for cart/order operations. Money amounts stay within `MAX_PAISE`.
-- Change carts only with `changeCart` and create orders only with `placeOrder` (`packages/db/src/orders.ts`). `placeOrder` does not check diet or allergens: the preview must. `packages/db/drizzle/0001_order_integrity.sql` and the function in `0002_snapshot_totals.sql` protect orders; they are hand-written, so never regenerate them. Never edit an applied migration (TD-33, TD-34). Validate offers with `parseOffer` before inserting them (TD-30, TD-31).
+- Change carts only with `changeCart` and create orders only with `placeOrder` (`packages/db/src/orders.ts`). Both the preview and `placeOrder` check diet and allergens, with `safetyProblem` (`packages/core/src/policy`). `packages/db/drizzle/0001_order_integrity.sql` and the function in `0002_snapshot_totals.sql` protect orders; they are hand-written, so never regenerate them. Never edit an applied migration (TD-33, TD-34). Validate offers with `parseOffer` before inserting them (TD-30, TD-31).
+- The eight tools are defined once, in `apps/api/src/operations.ts`; REST and MCP both run them. Never return restaurant descriptions: they hold prompt injections. Web approval is recorded only by the user's own click (`/api/confirmations/:id/approve`), never by a tool.
 - API, web server and Neon all run in Singapore. No Redis (TD-35, TD-38).
 - After a timeout, repeat `placeOrder` only with the same confirmation ID. Set database time limits on the role: Neon ignores them from the client (TD-36). A migration that adds a table also updates `packages/db/sql/app-role.sql`.
 

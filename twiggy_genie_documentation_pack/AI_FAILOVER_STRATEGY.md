@@ -1,6 +1,6 @@
 # Twiggy Genie — AI Failover Strategy and Proof-of-Concept Plan
 
-**Status:** design on paper. Nothing here is implemented yet.
+**Status:** sections 1--7 are implemented in `apps/api/src/agent` in a simpler form and tested with a mock model, not yet with a real provider. A failed turn is not resumed, so no tool can run twice; the idempotency key is conversation, turn, step and call. Sections 8--9 are still a design.
 **Design (TD-19):** one primary model and one fallback per step, with error classification, at most one retry, deadlines and idempotent tool execution.
 **Scope:** the Genie web agent's model calls and voice calls. External MCP clients bring their own model; they are protected by the same backend idempotency and policy, not by this router.
 

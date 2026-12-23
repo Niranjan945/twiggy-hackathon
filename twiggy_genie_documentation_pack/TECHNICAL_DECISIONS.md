@@ -2,9 +2,13 @@
 
 Each entry: decision, status, reason, consequences. Status is one of **Accepted**, **Proposed (needs PoC)** or **Superseded**. Newest first.
 
+## TD-42 — The model cannot approve an order
+**Status:** Accepted, follows TD-24. **Date:** 23 Dec 2026.
+Every tool the chat agent calls counts as a web call, whatever token the user has, so `place_order` needs the approval saved by the button. A typed "yes" is not enough. An outside MCP client must send `user_approved: true`, which the server cannot verify. A caller that sends only `confirmation_id` is refused.
+
 ## TD-41 — Voice is required, and built last
-**Status:** Proposed (team decision). **Date:** 23 Dec 2026.
-The 23 December brief lists voice as mandatory; TD-27 made it optional. Proposal: push-to-talk voice is required for submission, but the order in TD-27 stays. It starts only when text ordering works in the deployed app, and no later than midday on 26 December.
+**Status:** Accepted by the team. **Date:** 23 Dec 2026.
+The 23 December brief lists voice as mandatory; TD-27 made it optional. Decided: push-to-talk voice is required for submission, but the order in TD-27 stays. It starts only when text ordering works in the deployed app, and no later than midday on 26 December.
 
 ## TD-40 — `/mcp` keeps no session
 **Status:** Accepted. **Date:** 23 Dec 2026.

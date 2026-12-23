@@ -4,15 +4,19 @@ An AI food-ordering agent for the India AI Open. Genie finds food that fits a pe
 
 ## Status
 
-Milestone 1, the foundation, is built and tested locally:
+Built and tested locally; nothing is deployed:
 
 - PostgreSQL schema, migrations, dataset import and validation
 - Exact pricing calculator, in integer paise
-- Internal functions to change a cart and place an approved order, not yet reachable from outside
+- Ordering API: test tokens, search, menu, cart, preview, approval, placing, tracking and cancelling
+- The eight competition tools on `/mcp` (Streamable HTTP, bearer token)
+- Chat agent: tool loop, fallback provider, spending caps. Tested with a scripted stand-in only; no real model has answered yet
+- Web page: profile, chat, search, cart, approval and order tracking
+- 45 evaluations on the real dataset with scripted tool calls, no AI model yet
 - API with `/health` and `/ready`
 - Placeholder web page
 
-Not built yet: login, order preview and approval, carts and orders through an API, MCP tools, the chat agent and voice. The hosted database has no tables yet.
+Not built yet: login and voice. The hosted database has no tables yet.
 
 ## Setup
 
@@ -31,6 +35,8 @@ The in-memory database has one connection, so it cannot prove that simultaneous 
 
 ```sh
 TEST_DATABASE_URL=postgresql://user:password@localhost:5432/empty_db pnpm vitest run packages/db/src/orders.test.ts
+# With another empty database, as the restricted login:
+TEST_DATABASE_URL=postgresql://user:password@localhost:5432/empty_db2 pnpm vitest run apps/api/src/evaluations.test.ts
 ```
 
 To run the API, `.env.local` must contain `DATABASE_URL` (written by the Neon CLI). Then:
@@ -44,6 +50,10 @@ pnpm dev:web   # http://localhost:3000
 |---|---|
 | `GET /health` | The process is running. Never uses the database. |
 | `GET /ready` | 200 if the database answers `select 1`, otherwise 503 within about 7 seconds. Do not poll it: it keeps the hosted database awake and uses up its free hours. |
+| `POST /api/eval/token` | `{"diet","allergens","city","budget"}` (budget in rupees) returns `{"token"}`. |
+| `/mcp` | The eight tools. Send `Authorization: Bearer <token>`. |
+| `POST /api/chat` | One message to the agent; answers with a stream of events. |
+| `/api/...` | The same operations for the web app; see `apps/api/src/routes.ts`. |
 
 Settings for later milestones are listed in `.env.example`. Never commit real values.
 
@@ -66,8 +76,8 @@ pnpm db:validate                          # read-only: compare the database with
 | Path | Contents |
 |---|---|
 | `apps/api` | Fastify API |
-| `apps/web` | Next.js web app |
-| `packages/core` | Pricing calculator |
+| `apps/web` | Next.js web app. Set `API_URL` when **building** it; the default is `http://127.0.0.1:4000` |
+| `packages/core` | Rules without a database: pricing, diet and allergens, order statuses |
 | `packages/db` | Schema, migrations, dataset import, cart and order functions, restricted login (`sql/app-role.sql`) |
 | `data/evaluation` | Known prompt injections in the dataset, used as test cases |
 | `twiggy_genie_documentation_pack` | Plans and decisions; start with `00_READ_ME.md` |

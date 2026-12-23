@@ -1,0 +1,105 @@
+import { centreOf, deliveryMinutes, travelMinutes, type Place } from "@twiggy/core/orders";
+import { safetyProblem } from "@twiggy/core/policy";
+import { asc, eq } from "drizzle-orm";
+import { hardBudget, type Account } from "./accounts.ts";
+import type { Db } from "./dataset.ts";
+import { OrderingError } from "./orders.ts";
+import * as schema from "./schema.ts";
+
+const DISHES_PER_RESTAURANT = 3;
+
+/** Where the food goes: the user's address, or the centre of their city's restaurants if they gave none. */
+export async function deliveryPlace(db: Db, account: Account): Promise<Place & { label: string }> {
+  if (account.lat !== null && account.lng !== null) {
+    return { lat: account.lat, lng: account.lng, label: account.address ?? account.city };
+  }
+  const places = await db.select({ lat: schema.restaurant.lat, lng: schema.restaurant.lng })
+    .from(schema.restaurant).where(eq(schema.restaurant.city, account.city));
+  if (places.length === 0) throw new OrderingError("wrong_city", { city: account.city });
+  return { ...centreOf(places), label: account.address ?? `Central ${account.city} (no address saved)` };
+}
+
+export type Search = {
+  query?: string;
+  maxPricePaise?: number;
+  minSpice?: number;
+  maxSpice?: number;
+  maxDeliveryMinutes?: number;
+  sort?: "best" | "price" | "fastest";
+  limit?: number;
+};
+
+const words = (text: string) => text.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean).map((w) => (w.length > 3 ? w.replace(/s$/, "") : w));
+
+/**
+ * Open restaurants in the user's city with dishes they can have. A city has
+ * about 500 dishes, so one query fetches them and the rules run in code, where
+ * the cart and the order use the same ones. Descriptions are never returned:
+ * they are untrusted, and eight hold prompt injections.
+ */
+export async function searchRestaurants(db: Db, account: Account, search: Search) {
+  const { restaurant: r, dish: d } = schema;
+  const place = await deliveryPlace(db, account);
+  const rows = await db.select({
+    restaurantId: r.id, restaurant: r.name, cuisine: r.cuisine, restaurantRating: r.rating, lat: r.lat, lng: r.lng, isOpen: r.isOpen,
+    dishId: d.id, name: d.name, vegType: d.vegType, jainFriendly: d.jainFriendly, spiceLevel: d.spiceLevel,
+    allergens: d.allergens, pricePaise: d.pricePaise, prepMinutes: d.prepMinutes, rating: d.rating,
+  }).from(d).innerJoin(r, eq(r.id, d.restaurantId)).where(eq(r.city, account.city));
+
+  const ceiling = Math.min(search.maxPricePaise ?? Infinity, hardBudget(account) ?? Infinity);
+  const allowed = rows
+    .map((row) => ({ ...row, deliveryMinutes: deliveryMinutes({ prepMinutes: row.prepMinutes, travelMinutes: travelMinutes(row, place) }) }))
+    .filter((row) => !safetyProblem(account, row) && row.pricePaise <= ceiling
+      && row.spiceLevel >= (search.minSpice ?? 0) && row.spiceLevel <= (search.maxSpice ?? 5)
+      && row.deliveryMinutes <= (search.maxDeliveryMinutes ?? Infinity));
+
+  const wanted = words(search.query ?? "");
+  const found = allowed.map((row) => {
+    const text = new Set(words(`${row.name} ${row.cuisine} ${row.restaurant}`));
+    return { row, matches: wanted.filter((w) => text.has(w)).length };
+  });
+  const exact = found.filter((f) => f.matches === wanted.length);
+  const open = exact.filter((f) => f.row.isOpen);
+  // Nothing matches every word: offer the closest dishes, clearly marked as not exact.
+  const partial = found.filter((f) => f.row.isOpen && f.matches > 0);
+  const most = Math.max(0, ...partial.map((f) => f.matches));
+  const chosen = (open.length > 0 ? open : partial.filter((f) => f.matches === most)).map((f) => f.row);
+
+  const quality = (row: (typeof chosen)[number]) => row.rating * 0.6 + row.restaurantRating * 0.4;
+  const compare = {
+    best: (a, b) => quality(b) - quality(a) || a.pricePaise - b.pricePaise,
+    price: (a, b) => a.pricePaise - b.pricePaise || quality(b) - quality(a),
+    fastest: (a, b) => a.deliveryMinutes - b.deliveryMinutes || quality(b) - quality(a),
+  } satisfies Record<string, (a: (typeof chosen)[number], b: (typeof chosen)[number]) => number>;
+  chosen.sort((a, b) => compare[search.sort ?? "best"](a, b) || (a.dishId < b.dishId ? -1 : 1));
+
+  const groups = [...Map.groupBy(chosen, (row) => row.restaurantId).values()].slice(0, search.limit ?? 5);
+  return {
+    city: account.city,
+    exactMatch: open.length > 0,
+    closedMatches: open.length > 0 ? [] : [...new Set(exact.filter((f) => !f.row.isOpen).map((f) => f.row.restaurant))],
+    /** What the user could have instead, when nothing matched exactly. */
+    availableCuisines: open.length > 0 ? [] : [...new Set(allowed.filter((row) => row.isOpen).map((row) => row.cuisine))].sort(),
+    restaurants: groups.map((dishes) => ({
+      restaurantId: dishes[0]!.restaurantId, name: dishes[0]!.restaurant, cuisine: dishes[0]!.cuisine, rating: dishes[0]!.restaurantRating,
+      matchingDishes: dishes.length,
+      dishes: dishes.slice(0, DISHES_PER_RESTAURANT).map(({ dishId, name, pricePaise, rating, vegType, spiceLevel, allergens, deliveryMinutes: minutes }) =>
+        ({ dishId, name, pricePaise, rating, vegType, spiceLevel, listedAllergens: allergens, deliveryMinutes: minutes })),
+    })),
+  };
+}
+
+/** The dishes this user can have. The rest are only counted, so nothing unsafe is suggested. */
+export async function getMenu(db: Db, account: Account, restaurantId: string) {
+  const [found] = await db.select().from(schema.restaurant).where(eq(schema.restaurant.id, restaurantId));
+  if (!found) throw new OrderingError("restaurant_not_found");
+  const dishes = await db.select().from(schema.dish).where(eq(schema.dish.restaurantId, restaurantId)).orderBy(asc(schema.dish.id));
+  const safe = dishes.filter((dish) => !safetyProblem(account, dish));
+  return {
+    restaurantId: found.id, name: found.name, city: found.city, cuisine: found.cuisine, rating: found.rating,
+    isOpen: found.isOpen, deliversToYou: found.city === account.city,
+    hiddenForDietOrAllergens: dishes.length - safe.length,
+    dishes: safe.map(({ id, name, pricePaise, rating, vegType, jainFriendly, spiceLevel, allergens, prepMinutes }) =>
+      ({ dishId: id, name, pricePaise, rating, vegType, jainFriendly, spiceLevel, listedAllergens: allergens, prepMinutes })),
+  };
+}

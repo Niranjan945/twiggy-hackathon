@@ -3,6 +3,15 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "exports": { "./pricing": "./src/pricing/index.ts" },
-  "scripts": { "typecheck": "tsc -p ." }
+  "exports": {
+    "./pricing": "./src/pricing/index.ts",
+    "./policy": "./src/policy/index.ts",
+    "./orders": "./src/orders/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p ."
+  },
+  "dependencies": {
+    "geolib": "4.0.2"
+  }
 }

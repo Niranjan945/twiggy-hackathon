@@ -1,8 +1,22 @@
 import { checkDatabase, createDb, requireDatabaseUrl } from "@twiggy/db";
+import { z } from "zod";
+import { candidatesFromEnv } from "./agent/models.ts";
 import { buildApp } from "./app.ts";
 
-const { pool } = createDb(requireDatabaseUrl());
-const app = buildApp({ logger: true, checkDatabase: () => checkDatabase(pool) });
+const env = z.object({
+  PORT: z.coerce.number().int().default(4000),
+  HOST: z.string().default("127.0.0.1"),
+  ALLOWED_ORIGINS: z.string().default("").transform((s) => s.split(",").map((o) => o.trim()).filter(Boolean)),
+  TRUSTED_PROXIES: z.coerce.number().int().min(0).max(5).default(0),
+  SIMULATOR_SPEED: z.coerce.number().min(1).max(100).default(1),
+}).parse(process.env);
+
+const { db, pool } = createDb(requireDatabaseUrl());
+const app = buildApp({
+  logger: true, checkDatabase: () => checkDatabase(pool), db,
+  candidates: candidatesFromEnv(process.env),
+  allowedOrigins: env.ALLOWED_ORIGINS, trustedProxies: env.TRUSTED_PROXIES, simulatorSpeed: env.SIMULATOR_SPEED,
+});
 app.addHook("onClose", () => pool.end());
 
 async function shutDown() {
@@ -14,4 +28,4 @@ async function shutDown() {
 process.once("SIGTERM", shutDown);
 process.once("SIGINT", shutDown);
 
-await app.listen({ port: Number(process.env.PORT ?? 4000), host: process.env.HOST ?? "127.0.0.1" });
+await app.listen({ port: env.PORT, host: env.HOST });

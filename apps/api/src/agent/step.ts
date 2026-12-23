@@ -1,0 +1,88 @@
+import { recordUsage, spending, type Db } from "@twiggy/db";
+import { APICallError, generateText, tool, type ModelMessage } from "ai";
+import { operations } from "../operations.ts";
+import type { Candidate } from "./models.ts";
+
+const STEP_TIMEOUT_MS = 30_000;
+const RETRY_WAIT_CAP_MS = 2_000;
+
+/** TD-39, in millionths of a US dollar. */
+export type SpendingCaps = { total: number; today: number; userToday: number };
+export const DEFAULT_CAPS: SpendingCaps = { total: 80_000_000, today: 2_500_000, userToday: 250_000 };
+
+export type ErrorClass = "rate_limited" | "unavailable" | "timeout" | "auth" | "invalid_config" | "too_large" | "unknown";
+
+/** The agent cannot answer now. Carts and orders are untouched. */
+export class AgentUnavailable extends Error {
+  readonly reason: "spending_cap" | "providers_failed" | "not_configured";
+  constructor(reason: AgentUnavailable["reason"]) {
+    super(reason);
+    this.name = "AgentUnavailable";
+    this.reason = reason;
+  }
+}
+
+export function classify(error: unknown): ErrorClass {
+  if (error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError")) return "timeout";
+  if (error instanceof Error && /credential|token.*expired|session.*expired/i.test(`${error.name} ${error.message}`)) return "auth";
+  if (!APICallError.isInstance(error)) return "unknown";
+  const { statusCode } = error;
+  if (statusCode === 429 || statusCode === 498) return "rate_limited";
+  if (statusCode === 401 || statusCode === 403) return "auth";
+  if (statusCode === 408) return "timeout";
+  if (statusCode === 413 || /too (long|large)|maximum context/i.test(error.message)) return "too_large";
+  if (statusCode === 400 || statusCode === 404) return "invalid_config";
+  return "unavailable";
+}
+
+/** Without "execute", the SDK only validates the model's proposals. Our own code decides what runs. */
+const tools = Object.fromEntries(Object.entries(operations).map(([name, o]) => [name, tool({ description: o.description, inputSchema: o.input })]));
+
+/**
+ * One model answer: text, or proposals to call tools. Nothing has run yet, so
+ * trying again or moving to the next provider is always safe.
+ */
+export async function modelStep(options: {
+  db: Db; userId: string; candidates: Candidate[]; caps: SpendingCaps; instructions: string; messages: ModelMessage[];
+  /** Providers with a login or settings problem, skipped for the rest of the turn. */
+  skip: Set<string>;
+  textOnly: boolean; signal: AbortSignal; onProblem: (provider: string, errorClass: ErrorClass) => void;
+}) {
+  const { db, userId, candidates, caps, skip, signal } = options;
+  if (candidates.length === 0) throw new AgentUnavailable("not_configured");
+  let attempts = 0;
+  for (const candidate of candidates) {
+    for (let retry = 0; retry < 2 && attempts < 3 && !skip.has(candidate.provider); retry++) {
+      signal.throwIfAborted();
+      const spent = await spending(db, userId);
+      if (spent.total >= caps.total || spent.today >= caps.today || spent.userToday >= caps.userToday) throw new AgentUnavailable("spending_cap");
+      attempts++;
+      const started = performance.now();
+      const usage = { userId, provider: candidate.provider, model: candidate.modelId };
+      try {
+        const result = await generateText({
+          model: candidate.model, instructions: options.instructions, messages: options.messages, tools,
+          toolChoice: options.textOnly ? "none" : "auto", maxOutputTokens: 800, temperature: 0, maxRetries: 0,
+          abortSignal: AbortSignal.any([signal, AbortSignal.timeout(STEP_TIMEOUT_MS)]),
+        });
+        const { inputTokens = 0, outputTokens = 0 } = result.usage;
+        await recordUsage(db, {
+          ...usage, inputTokens, outputTokens, latencyMs: Math.round(performance.now() - started),
+          costMicroUsd: Math.ceil(inputTokens * candidate.inputPrice + outputTokens * candidate.outputPrice),
+        });
+        return { text: result.text, toolCalls: result.toolCalls, provider: candidate.provider };
+      } catch (error) {
+        signal.throwIfAborted();
+        const errorClass = classify(error);
+        options.onProblem(candidate.provider, errorClass);
+        await recordUsage(db, { ...usage, costMicroUsd: 0, latencyMs: Math.round(performance.now() - started), errorClass });
+        if (errorClass === "auth" || errorClass === "invalid_config") skip.add(candidate.provider);
+        if (errorClass !== "rate_limited" && errorClass !== "unavailable") break;
+        const asked = APICallError.isInstance(error) ? Number(error.responseHeaders?.["retry-after"]) * 1_000 : NaN;
+        if (asked > RETRY_WAIT_CAP_MS) break;
+        await new Promise((resolve) => setTimeout(resolve, asked >= 0 ? asked : 250 * (0.5 + Math.random() / 2)));
+      }
+    }
+  }
+  throw new AgentUnavailable("providers_failed");
+}

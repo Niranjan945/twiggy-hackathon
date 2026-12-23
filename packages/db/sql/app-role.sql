@@ -14,6 +14,10 @@ GRANT INSERT ON confirmation, "order", order_item TO twiggy_app;
 GRANT UPDATE (approved_at, approved_via, high_value_approved_at, consumed_at) ON confirmation TO twiggy_app;
 GRANT UPDATE (cancelled_at) ON "order" TO twiggy_app;
 
+-- Chat history and spending records can be added to, not rewritten.
+GRANT INSERT ON conversation, chat_message, tool_execution, provider_usage TO twiggy_app;
+GRANT UPDATE (status, result, finished_at) ON tool_execution TO twiggy_app;
+
 -- placeOrder locks these rows with FOR SHARE, which PostgreSQL allows only with
 -- UPDATE on at least one column. Prices and opening status stay read-only.
 GRANT UPDATE (id) ON restaurant, dish TO twiggy_app;

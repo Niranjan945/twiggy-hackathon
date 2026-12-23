@@ -1,3 +1,4 @@
+import { ALLERGENS, DIETS, VEG_TYPES } from "@twiggy/core/policy";
 import { FEE_KINDS, MAX_PAISE, OFFER_KINDS } from "@twiggy/core/pricing";
 import { sql, type AnyColumn } from "drizzle-orm";
 import {
@@ -11,17 +12,16 @@ const updatedAt = () => at("updated_at").notNull().defaultNow();
 /** True for NULL too, so required columns also need notNull or an explicit check. */
 const paiseBetween = (column: AnyColumn, min: 0 | 1) => sql`${column} between ${sql.raw(`${min} and ${MAX_PAISE}`)}`;
 
-export const dietEnum = pgEnum("diet", ["veg", "eggetarian", "jain", "nonveg"]);
-export const vegTypeEnum = pgEnum("veg_type", ["veg", "egg", "nonveg"]);
-export const allergenEnum = pgEnum("allergen", [
-  "dairy", "gluten", "soy", "peanut", "tree_nut", "egg", "shellfish",
-]);
+export const dietEnum = pgEnum("diet", DIETS);
+export const vegTypeEnum = pgEnum("veg_type", VEG_TYPES);
+export const allergenEnum = pgEnum("allergen", ALLERGENS);
 export const accountKindEnum = pgEnum("account_kind", ["standard", "evaluator"]);
 export const pricingModeEnum = pgEnum("pricing_mode", ["evaluator", "demo"]);
 export const cartStatusEnum = pgEnum("cart_status", ["active", "ordered"]);
 export const feeKindEnum = pgEnum("fee_kind", FEE_KINDS);
 export const offerKindEnum = pgEnum("offer_kind", OFFER_KINDS);
 export const approvalMethodEnum = pgEnum("approval_method", ["web", "mcp_client"]);
+export const executionStatusEnum = pgEnum("execution_status", ["started", "succeeded", "failed"]);
 export const offerStatusEnum = pgEnum("offer_status", [
   "verified", "unverified", "expired", "ineligible", "requires_user_verification",
 ]);
@@ -107,6 +107,8 @@ export const accessToken = pgTable("access_token", {
   id: uuid("id").primaryKey().defaultRandom(),
   userId: userId(),
   tokenHash: text("token_hash").notNull().unique(),
+  /** Where the token is used. A web token cannot approve an order through a tool call (TD-24). */
+  channel: approvalMethodEnum("channel").notNull().default("mcp_client"),
   expiresAt: at("expires_at").notNull(),
   revokedAt: at("revoked_at"),
   createdAt: createdAt(),
@@ -365,4 +367,67 @@ export const orderItem = pgTable("order_item", {
   foreignKey({ name: "order_item_order_restaurant", columns: [t.orderId, t.restaurantId], foreignColumns: [order.id, order.restaurantId] }).onDelete("cascade"),
   foreignKey({ name: "order_item_dish_restaurant", columns: [t.dishId, t.restaurantId], foreignColumns: [dish.id, dish.restaurantId] }),
   check("order_item_values", sql`${t.quantity} between 1 and 50 and ${paiseBetween(t.unitPricePaise, 1)}`),
+]);
+
+// --- Web agent: conversations, tool calls and spending (TD-12, TD-14, TD-39) ---
+
+export const conversation = pgTable("conversation", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: userId(),
+  createdAt: createdAt(),
+}, (t) => [
+  index("conversation_user_idx").on(t.userId, t.createdAt),
+]);
+
+/** One AI SDK ModelMessage per row, so any provider can continue the conversation. */
+export const chatMessage = pgTable("chat_message", {
+  conversationId: uuid("conversation_id").notNull().references(() => conversation.id, { onDelete: "cascade" }),
+  position: integer("position").notNull(),
+  turnId: uuid("turn_id").notNull(),
+  message: jsonb("message").$type<Record<string, unknown>>().notNull(),
+  createdAt: createdAt(),
+}, (t) => [
+  primaryKey({ columns: [t.conversationId, t.position] }),
+  check("chat_message_position", sql`${t.position} >= 0`),
+]);
+
+/** Written before a changing tool runs. A row left as "started" is checked against the cart or order, never run again. */
+export const toolExecution = pgTable("tool_execution", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  conversationId: uuid("conversation_id").notNull().references(() => conversation.id, { onDelete: "cascade" }),
+  turnId: uuid("turn_id").notNull(),
+  toolCallId: text("tool_call_id").notNull(),
+  toolName: text("tool_name").notNull(),
+  args: jsonb("args").$type<Record<string, unknown>>().notNull(),
+  status: executionStatusEnum("status").notNull().default("started"),
+  result: jsonb("result").$type<Record<string, unknown>>(),
+  createdAt: createdAt(),
+  finishedAt: at("finished_at"),
+}, (t) => [
+  /** The idempotency key: one execution per tool call. */
+  unique("tool_execution_call").on(t.conversationId, t.turnId, t.toolCallId),
+  check("tool_execution_finished", sql`(${t.status} = 'started') = (${t.finishedAt} is null)`),
+]);
+
+/** One row per paid provider call, successful or not. The spending caps add these up. */
+export const providerUsage = pgTable("provider_usage", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  /** Kept without the user, so deleting an account cannot reset the global cap. */
+  userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
+  provider: text("provider").notNull(),
+  model: text("model").notNull(),
+  inputTokens: integer("input_tokens").notNull().default(0),
+  outputTokens: integer("output_tokens").notNull().default(0),
+  /** Speech: milliseconds heard or characters spoken. */
+  audioMs: integer("audio_ms").notNull().default(0),
+  characters: integer("characters").notNull().default(0),
+  /** Millionths of a US dollar. */
+  costMicroUsd: integer("cost_micro_usd").notNull(),
+  latencyMs: integer("latency_ms").notNull(),
+  errorClass: text("error_class"),
+  createdAt: createdAt(),
+}, (t) => [
+  index("provider_usage_created_idx").on(t.createdAt),
+  index("provider_usage_user_idx").on(t.userId, t.createdAt),
+  check("provider_usage_amounts", sql`${t.inputTokens} >= 0 and ${t.outputTokens} >= 0 and ${t.audioMs} >= 0 and ${t.characters} >= 0 and ${t.costMicroUsd} >= 0 and ${t.latencyMs} >= 0`),
 ]);

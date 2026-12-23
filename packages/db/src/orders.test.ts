@@ -1,5 +1,4 @@
 import { fileURLToPath } from "node:url";
-import { PGlite } from "@electric-sql/pglite";
 import { eq, sql } from "drizzle-orm";
 import { migrate as migrateServer } from "drizzle-orm/node-postgres/migrator";
 import { drizzle } from "drizzle-orm/pglite";
@@ -9,6 +8,7 @@ import { createDb } from "./client.ts";
 import type { Db } from "./dataset.ts";
 import { changeCart, placeOrder, type OrderingErrorCode } from "./orders.ts";
 import * as schema from "./schema.ts";
+import { newDatabase } from "./testing.ts";
 
 // In-memory PostgreSQL has one connection, so it runs simultaneous calls one after
 // another. Real concurrency needs TEST_DATABASE_URL: an empty, disposable local database.
@@ -25,7 +25,7 @@ beforeAll(async () => {
     db = server.db;
     close = () => server.pool.end();
   } else {
-    const client = new PGlite();
+    const client = newDatabase();
     const memory = drizzle(client, { schema });
     await migrateMemory(memory, { migrationsFolder });
     db = memory;

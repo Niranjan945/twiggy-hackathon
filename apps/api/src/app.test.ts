@@ -99,6 +99,20 @@ describe("health and readiness", () => {
   });
 });
 
+it("survives a connection lost during a transaction, and reconnects", async () => {
+  const database = await fakeDatabase({ answers: "everything" });
+  const { db, pool } = createDb(database.url);
+  cleanups.push(() => pool.end());
+  // Without its own error handler, a connection in use would crash the whole process.
+  await expect(db.transaction(async () => {
+    expect(database.queries).toEqual(["begin"]);
+    database.dropConnections();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  })).rejects.toThrow();
+  await checkDatabase(pool);
+  expect(pool.totalCount).toBe(1);
+});
+
 it("never repeats a malformed database URL, which could hold a password", () => {
   vi.stubEnv("DATABASE_URL", "postgresql://owner:s3cret@bad host/shop");
   cleanups.push(() => vi.unstubAllEnvs());

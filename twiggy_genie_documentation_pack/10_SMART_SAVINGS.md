@@ -31,7 +31,8 @@ services.
    sees a dish the user cannot have.
 2. All money is integer paise, calculated on the server.
 3. Every allowed combination is compared and the lowest payable amount wins.
-   The number of offers considered is capped so this stays exact.
+   At most 10 offers are considered and one percentage offer used, so this
+   stays exact (TD-26). Flat amounts apply before the percentage.
 4. No ninth MCP tool. `view_cart` and `preview_order` return offers;
    `preview_order` accepts optional offer IDs the user approved.
 5. A confirmation is tied to the exact cart, offers and total.

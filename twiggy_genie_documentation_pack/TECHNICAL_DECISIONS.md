@@ -2,13 +2,65 @@
 
 Each entry: decision, status, reason, consequences. Status is one of **Accepted**, **Proposed (needs PoC)** or **Superseded**. Newest first.
 
+## TD-34 — Snapshots must add up, and migrations check whose database it is
+**Status:** Accepted. **Date:** 23 Dec 2026.
+- A confirmation must have items, each valid and listed once, whose price × quantity adds up to the subtotal. The check uses the hand-written function in `0002_snapshot_totals.sql`. With TD-33, this also covers every order.
+- Travel time is 0 to 1,440 whole minutes, checked by `placeOrder` and the database.
+- Every Drizzle project records its migrations in the same table, and Drizzle compares only dates. `db:migrate` therefore also compares the recorded hashes with our files and stops on any difference. Never edit a migration after it has run on a shared database: add a new one.
+
+## TD-33 — Triggers protect placed orders
+**Status:** Accepted. **Date:** 22 Dec 2026.
+- At commit, the database compares each new or changed order with its confirmation: the full item list, delivery address and price breakdown. A used confirmation cannot change, and `order_item` cannot be truncated, directly or by cascade.
+- Triggers are needed because foreign keys cannot prove that every approved item is present and cannot freeze a row. A separate table of approved items would need them too.
+- They live in the hand-written migration `0001_order_integrity.sql`, because Drizzle cannot describe triggers. Never regenerate or squash the migrations without carrying them over.
+- Limits: the table owner can disable triggers, so the app should get a restricted login before launch. A whole order can still be deleted, because deleting a user needs it.
+
+## TD-32 — One money limit
+**Status:** Accepted. **Date:** 22 Dec 2026.
+Every amount, fee sum and total is limited to 1,000,000,000 paise (₹1 crore) in the calculator, the importer and the database. PostgreSQL integers end at 2,147,483,647. The largest cart the dataset allows is 75,930,000 paise.
+
+## TD-31 — Orders are copied from the approved confirmation
+**Status:** Accepted. **Date:** 22 Dec 2026.
+- `placeOrder` is the only code that creates orders, and `changeCart` the only code that changes carts. Both are internal functions in `packages/db/src/orders.ts` that lock the cart row, so they cannot overlap.
+- If the cart, a price or the restaurant's open status changed after approval, the order is refused and needs a new preview and approval. An approved order is never adjusted.
+- Repeating a successful call returns the same order.
+- The database rejects an order that differs from its confirmation or whose confirmation is not approved and used: `order.placed_at` must equal `confirmation.consumed_at`.
+- The dataset has no per-dish availability, so only the restaurant's `is_open` can make a dish unavailable.
+
+## TD-30 — Fixed fees only
+**Status:** Accepted. **Date:** 22 Dec 2026.
+Percentage fees are deferred: no requirement needs them, evaluator accounts pay no fees and demo fees are simulated. `fee_rule` has no percentage column, and fee and offer kinds are limited to those the calculator supports.
+
+## TD-29 — Migrations and imports name their target
+**Status:** Accepted. **Date:** 22 Dec 2026.
+`db:migrate` and `db:import` print the host and database the driver resolved and stop before connecting unless `--target host/database` names the same one. A variable's name or a branch label is never treated as proof of the target.
+
+## TD-28 — Chat and tool-execution tables come later
+**Status:** Accepted. **Date:** 22 Dec 2026.
+The first migration has no conversation or `tool_executions` tables. Both arrive in a second migration with the web agent, the first feature that writes them (TD-12, TD-14). MCP ordering does not need them: the database allows one order per confirmation and one per cart.
+
+## TD-27 — Text ordering and MCP before voice
+**Status:** Accepted. **Date:** 22 Dec 2026. Supersedes TD-01.
+Voice comes later, after text ordering works through MCP and the web app. Its design is unchanged: the same agent, tools and rules.
+
+## TD-26 — One percentage offer per order
+**Status:** Accepted. **Date:** 22 Dec 2026.
+With two capped percentages the total would depend on the order they are applied. One percentage and at most 10 offers let the calculator compare every valid combination exactly.
+
+## TD-25 — Hard budgets and the ₹2,000 rule are separate
+**Status:** Accepted. **Date:** 22 Dec 2026.
+- The budget given to `/api/eval/token` is a hard ceiling. In normal conversation a budget is a target unless the user says "under", "maximum" or "do not exceed".
+- Budgets are compared with the full payable amount. A hard budget is stored on the confirmation, and the database rejects a higher total.
+- Orders above ₹2,000 also need the additional approval. Neither rule replaces the other.
+- Sample request 5 (10 paneer biryanis, ₹400 budget) is therefore refused, and Genie's reply must explain both the budget and the ₹2,000 rule.
+
 ## TD-24 — Order approval needs a confirmation ID and a user action
 **Status:** Accepted. **Date:** 22 Dec 2026.
-A confirmation ID proves a preview happened, not that a person agreed. The web app requires an explicit approval action before `place_order` is called. The approval is recorded on the server against the confirmation.
+A confirmation ID proves a preview happened, not that a person agreed. The web app requires an explicit approval action before `place_order` is called. The approval is recorded on the server against the confirmation, with its source: `web` or `mcp_client`. External MCP clients must send an explicit approval signal; that does not prove a person approved.
 
 ## TD-23 — Pricing modes
 **Status:** Accepted. **Date:** 22 Dec 2026.
-Evaluator mode (dataset prices, ₹0 fees, no offers) is the default and is mandatory for every `/api/eval/token` account, enforced by a database constraint. Demo mode uses labelled simulated fees and offers. The mode is never read from a request or model output. See `10_SMART_SAVINGS.md`.
+Evaluator mode (dataset prices, ₹0 fees, no offers) is the default and is mandatory for every `/api/eval/token` account, enforced by a database constraint. The account type is set only by trusted server code; the constraint cannot stop that code from changing it. Demo mode uses labelled simulated fees and offers. The mode is never read from a request or model output. See `10_SMART_SAVINGS.md`.
 
 ## TD-22 — `is_open` decides order acceptance
 **Status:** Accepted. **Date:** 22 Dec 2026.
@@ -39,8 +91,8 @@ The orchestrator calls the model one step at a time and executes validated tool 
 Every mutating tool call writes a `tool_executions` row with a unique idempotency key before executing. `place_order` stays keyed by confirmation ID in the backend. Crashed executions are reconciled from domain state and never re-run blindly.
 
 ## TD-11 — Failover policy
-**Status:** Accepted (design); thresholds Proposed (needs PoC). **Date:** 22 Dec 2026.
-Error classification, per-candidate circuit breakers (in memory, single instance), bounded retries with jitter, and `retry-after` handling. Auth and config errors are never retried against the same provider. Refusals never trigger failover.
+**Status:** Accepted, as simplified by TD-19. **Date:** 22 Dec 2026.
+Error classification, at most one retry with jitter, and `retry-after` handling. Auth and config errors are never retried against the same provider. Refusals never trigger failover.
 
 ## TD-10 — Voice provider: Sarvam AI behind an adapter
 **Status:** Proposed (needs PoC). **Date:** 22 Dec 2026.
@@ -56,7 +108,7 @@ Production model with tool use. The free plan (8K tokens/min, 200K tokens/day) s
 
 ## TD-07 — Primary reasoning: Amazon Bedrock Nova
 **Status:** Proposed (needs PoC). **Date:** 22 Dec 2026.
-Primary candidate `global.amazon.nova-2-lite-v1:0`; secondary `apac.amazon.nova-lite-v1:0`; both called from ap-south-1 through the AI SDK Bedrock provider using the Converse API. The PoC picks the order. Escalation: Claude Haiku 5.5 via `in.anthropic.claude-haiku-5-5`, after confirming credit coverage. Supersedes the 22 Dec chat decisions to use the OpenAI API, then Google Gemini (no budget for OpenAI; AWS credits are now available).
+`global.amazon.nova-2-lite-v1:0`, called from ap-south-1 through the AI SDK Bedrock provider using the Converse API. It is the only Bedrock model in the design (TD-19). Escalation: Claude Haiku 5.5 via `in.anthropic.claude-haiku-5-5`, after confirming credit coverage. Supersedes the 22 Dec chat decisions to use the OpenAI API, then Google Gemini (no budget for OpenAI; AWS credits are now available).
 
 ## TD-06 — AWS authentication
 **Status:** Proposed (needs PoC). **Date:** 22 Dec 2026.
@@ -77,7 +129,7 @@ The eight MCP tool names (`search_restaurants`, `get_menu`, `add_to_cart`, `view
 **Status:** Accepted. Neon project `shiny-mountain-15155324` linked on 22 Dec 2026 (`neon.ts`, credentials in the gitignored `.env.local`).
 
 ## TD-01 — Voice is mandatory in Phase 1
-**Status:** Accepted (from the Phase 1 update in `01_PROJECT_PLAN.md`).
+**Status:** Superseded by TD-27.
 
 ## Open questions
 

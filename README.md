@@ -1,0 +1,75 @@
+# Twiggy Genie
+
+An AI food-ordering agent for the India AI Open. Genie finds food that fits a person's diet, allergies and budget, and orders only after explicit approval. The same commerce rules will serve the web app and external AI clients through MCP.
+
+## Status
+
+Milestone 1, the foundation, is built and tested locally:
+
+- PostgreSQL schema, migrations, dataset import and validation
+- Exact pricing calculator, in integer paise
+- Internal functions to change a cart and place an approved order, not yet reachable from outside
+- API with `/health` and `/ready`
+- Placeholder web page
+
+Not built yet: login, order preview and approval, carts and orders through an API, MCP tools, the chat agent and voice. The hosted database has no tables yet.
+
+## Setup
+
+Needs Node 22.18 or later and pnpm 12.
+
+```sh
+pnpm install
+pnpm test
+pnpm typecheck
+pnpm build:web
+```
+
+Tests use an in-memory database and need no credentials. The competition dataset is private: place it in `DataSet/twiggy_genie_v1/`. Without it, the full import test is reported as skipped.
+
+The in-memory database has one connection, so it cannot prove that simultaneous orders are safe. To test that, create an empty, disposable database on a local PostgreSQL 18 server and run the order tests against it:
+
+```sh
+TEST_DATABASE_URL=postgresql://user:password@localhost:5432/empty_db pnpm vitest run packages/db/src/orders.test.ts
+```
+
+To run the API, `.env.local` must contain `DATABASE_URL` (written by the Neon CLI). Then:
+
+```sh
+pnpm dev:api   # http://127.0.0.1:4000
+pnpm dev:web   # http://localhost:3000
+```
+
+| Route | Meaning |
+|---|---|
+| `GET /health` | The process is running. Never uses the database. |
+| `GET /ready` | 200 if the database answers `select 1`, otherwise 503 within about 7 seconds. |
+
+Settings for later milestones are listed in `.env.example`. Never commit real values.
+
+## Database commands
+
+These use `DATABASE_URL_UNPOOLED` from `.env.local` and print the real host and database.
+
+```sh
+pnpm db:generate                          # create a migration after a schema change; no connection
+pnpm db:inspect                           # read-only: tables and row counts
+pnpm db:migrate --target <host>/<database>
+pnpm db:import --target <host>/<database>
+pnpm db:validate                          # read-only: compare the database with the dataset
+```
+
+`db:migrate` and `db:import` stop before connecting unless `--target` matches. Run either without it to see the target. Both can be repeated safely, and the import never deletes rows.
+
+## Layout
+
+| Path | Contents |
+|---|---|
+| `apps/api` | Fastify API |
+| `apps/web` | Next.js web app |
+| `packages/core` | Pricing calculator |
+| `packages/db` | Schema, migrations, dataset import, cart and order functions |
+| `data/evaluation` | Known prompt injections in the dataset, used as test cases |
+| `twiggy_genie_documentation_pack` | Plans and decisions; start with `00_READ_ME.md` |
+
+Third-party licences: `THIRD_PARTY_NOTICES.md`.

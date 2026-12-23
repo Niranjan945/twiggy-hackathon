@@ -156,7 +156,7 @@ offers without a source.
 
 ## Voice-agent goals and assumptions
 
-Voice is mandatory in the Phase 1 web app because it is an intentional differentiator. Minimum scope is push-to-talk speech input, visible transcript, spoken response and complete tool-driven ordering. Voice is an interaction channel over the same Genie agent, MCP tools, cart and backend policy—not a separate agent or order implementation.
+Voice is an intentional differentiator that comes after text ordering and MCP (TD-27). Minimum scope is push-to-talk speech input, visible transcript, spoken response and complete tool-driven ordering. Voice is an interaction channel over the same Genie agent, MCP tools, cart and backend policy—not a separate agent or order implementation.
 
 Proposed provider (22 Dec 2026): Sarvam AI for Indian English, Hindi and Telugu, confirmed or rejected by the PoC (browser compatibility, latency, accent and food-name recognition, pricing, integration complexity). Prefer realtime streaming with interruption only if proven feasible. Fallback is audio capture → speech-to-text → existing text agent → text-to-speech.
 
@@ -167,7 +167,7 @@ Proposed provider (22 Dec 2026): Sarvam AI for Indian English, Hindi and Telugu,
 **Assumptions (each must be checked):**
 
 - About US$100 of AWS credits exist **and** list Amazon Bedrock as an eligible service. Unverified until checked in AWS Billing; Marketplace-billed models (e.g. Claude on Bedrock) are likely not covered.
-- Nova 2 Lite or Nova Lite v1 is reliable enough for multi-step tool calling. Unverified until the PoC (`AI_FAILOVER_STRATEGY.md` §9A).
+- Nova 2 Lite is reliable enough for multi-step tool calling. Unverified until the PoC (`AI_FAILOVER_STRATEGY.md` §9A).
 - The Sarvam ₹100 signup credit is enough for the PoC, voice evaluation cases and the demo, not for wider use.
 - The Groq free plan is an emergency fallback, not capacity.
 - AWS credits do not pay for Sarvam or Groq.

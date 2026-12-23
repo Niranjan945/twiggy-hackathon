@@ -182,16 +182,15 @@ README/architecture are accurate; deployment works externally.
 
 Do not let Redis, Kafka, Elasticsearch, Kubernetes, microservices,
 LangGraph, CrewAI, vector databases, WhatsApp, payments or real offer
-integrations delay Phase 1. (Basic voice is no longer in this list: it
-is a mandatory Phase 1 capability — see below. Advanced voice polish
-still must not delay the core.) A smaller complete system beats a large
+integrations delay Phase 1. (Voice also waits until text ordering and MCP
+work — see below.) A smaller complete system beats a large
 unfinished one.
 
 
 
-## Phase 1 update — voice is mandatory
+## Voice comes after text ordering and MCP
 
-Voice is now a required Phase 1 capability and product differentiator, not a later enhancement. The web app must support a usable voice-driven ordering path alongside text chat.
+Voice is a product differentiator, built after text ordering works through MCP and the web app (TD-27).
 
 Minimum voice scope:
 - User-initiated microphone/push-to-talk.
@@ -203,13 +202,13 @@ Minimum voice scope:
 
 Preferred: low-latency streaming/realtime voice with interruption support, if a short technical spike proves it reliable. Fallback: push-to-talk audio → server-side speech-to-text → existing agent/tool loop → text-to-speech. Do not build a separate voice-only agent or ordering backend.
 
-The Phase 1 acceptance test now includes completing the ordering journey by both text and voice. Phase 2 is deeper food intelligence and advanced voice polish (wake-word/always-listening/full-duplex improvements), not basic voice capability.
+The core acceptance test is the ordering journey by text and by MCP. The voice journey is tested when voice is built. Phase 2 is deeper food intelligence and advanced voice polish (wake-word/always-listening/full-duplex improvements).
 
 ## Phase 1 update — AI providers and failover (22 December 2026)
 
 Proposed providers, to be confirmed by a Day 1–2 proof of concept (details in `AI_PROVIDER_ARCHITECTURE.md`):
 
-- **Reasoning and tool use:** Amazon Bedrock Nova — primary candidate `global.amazon.nova-2-lite-v1:0`, secondary `apac.amazon.nova-lite-v1:0`, called from `ap-south-1` through the Vercel AI SDK Bedrock provider.
+- **Reasoning and tool use:** Amazon Bedrock Nova 2 Lite, `global.amazon.nova-2-lite-v1:0`, called from `ap-south-1` through the Vercel AI SDK Bedrock provider.
 - **Emergency text fallback:** Groq `openai/gpt-oss-120b` (free plan is very small).
 - **Voice:** Sarvam AI — `saaras:v4` speech-to-text and `bulbul:v4-flash` text-to-speech for Indian English, Hindi and Telugu.
 

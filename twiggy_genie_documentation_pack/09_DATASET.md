@@ -1,7 +1,8 @@
 # Twiggy Genie --- Dataset Findings
 
 Audited 22 December 2026 from `DataSet/twiggy_genie_v1/` (not committed).
-The database schema and importer are based on these facts.
+The database schema and importer are based on these facts, and
+`pnpm db:validate` checks them against a database.
 
 ## Contents
 
@@ -69,7 +70,8 @@ instructions.
 The agent must ask or offer an alternative, never invent a match:
 
 - "Spice House 7" does not exist (only 64 and 94, both in Hyderabad).
-- No paneer biryani in Pune; no chicken biryani in Delhi or Pune.
+- No paneer or chicken biryani in Bengaluru, Delhi or Pune.
+- No Chinese restaurant and no egg fried rice in Hyderabad.
 - No dessert restaurants in Mumbai, Hyderabad or Chennai.
 - Every dish at the Chinese restaurants contains soy, and every egg fried
   rice contains egg.

@@ -10,14 +10,14 @@ Related: `AI_FAILOVER_STRATEGY.md`, `VOICE_PROVIDER_COMPARISON.md`, `PROVIDER_CO
 1. **One agent, one commerce system.** Text, voice and every model provider use the same agent orchestration, the same eight MCP tools and the same backend domain services and policy engine.
 2. **The model proposes; the backend decides.** Models choose tools and arguments. Deterministic backend code enforces identity, ownership, diet, allergens, budget, price, availability, confirmation and idempotency. Business logic never trusts a model's claim of success.
 3. **Small, replaceable adapters.** Provider-specific code lives only in adapters. No commerce or policy code imports a provider SDK.
-4. **Reuse the AI SDK's normalization instead of building our own.** The Vercel AI SDK (`ai` 7.x) already translates Bedrock Converse and Groq chat responses into one provider-neutral message/tool-call format. Our router adds only what the SDK does not: provider selection, error classification, circuit breaking, usage/cost capture and persistence of tool executions.
+4. **Reuse the AI SDK's normalization instead of building our own.** The Vercel AI SDK (`ai` 7.x) already translates Bedrock Converse and Groq chat responses into one provider-neutral message/tool-call format. Our router adds only what the SDK does not: provider selection, error classification, usage/cost capture and persistence of tool executions.
 5. **Prefer reliability over flexibility.** At most two model providers and one voice provider in Phase 1.
 
 ## 2. Provider responsibility matrix
 
 | Responsibility | Primary | Fallback | Notes |
 |---|---|---|---|
-| Reasoning, intent, tool selection, multi-turn dialogue | Amazon Bedrock — Nova 2 Lite (candidate) | Bedrock — Nova Lite v1; then Groq — `openai/gpt-oss-120b` | Final primary model chosen by PoC (section 4) |
+| Reasoning, intent, tool selection, multi-turn dialogue | Amazon Bedrock — Nova 2 Lite (candidate) | Groq — `openai/gpt-oss-120b` | Pending PoC (section 4) |
 | Speech-to-text (STT) | Sarvam AI — `saaras:v4` | None automatic in Phase 1 → explicit switch to text | Optional later alternative adapter (Groq Whisper, unverified for Hindi/Telugu) |
 | Text-to-speech (TTS) | Sarvam AI — `bulbul:v4-flash` | `bulbul:v3` (same provider); else text-only with notice | |
 | Speech-to-speech (unified) | Not in Phase 1 | — | Nova 2 Sonic evaluated; rejected for Phase 1 (section 6) |
@@ -42,12 +42,12 @@ Groq is a **text** fallback only. It does not replace Sarvam STT/TTS.
    │                                      │ one model step at a time
    │                       ┌──────────────▼─────────────────────┐
    │                       │  AI Router                          │
-   │                       │  health · circuit breakers · retry  │
+   │                       │  one retry · one fallback           │
    │                       │  error classifier · usage/cost      │
-   │                       ├─────────────┬───────────┬──────────┤
-   │                       │ Bedrock     │ Bedrock   │ Groq     │
-   │                       │ primary     │ secondary │ fallback │
-   │                       └─────────────┴───────────┴──────────┘
+   │                       ├──────────────────┬─────────────────┤
+   │                       │ Bedrock          │ Groq            │
+   │                       │ primary          │ fallback        │
+   │                       └──────────────────┴─────────────────┘
    │                                      │ validated tool calls only
    │                       ┌──────────────▼─────────────────────┐
    │                       │ Tool executor (idempotency records) │
@@ -65,7 +65,9 @@ Groq is a **text** fallback only. It does not replace Sarvam STT/TTS.
 
 **Where the agent runs:** server-side in the Next.js app (as in `02_TECH_STACK.md`), calling the backend through the MCP client. The router, voice proxy routes and provider keys live there, never in browser code.
 
-## 4. Model candidates (Bedrock, verified 22 Dec 2026)
+## 4. Bedrock models compared (verified 22 Dec 2026)
+
+Only Nova 2 Lite is in the design. The other rows are research, not fallbacks.
 
 All prices are USD per 1 million tokens, standard on-demand tier, from the AWS Price List API for **Asia Pacific (Mumbai)** (publication `20261222070400`).
 
@@ -81,14 +83,13 @@ All prices are USD per 1 million tokens, standard on-demand tier, from the AWS P
 **Proposed selection (to be confirmed by the Bedrock PoC in `AI_FAILOVER_STRATEGY.md` §9):**
 
 - **Primary:** Nova 2 Lite (`global.amazon.nova-2-lite-v1:0`), reasoning **off** by default. Newer, stronger model; cost per completed conversation still a few US cents (`PROVIDER_COST_MODEL.md`).
-- **Secondary (same provider, different model and routing):** Nova Lite v1 (`apac.amazon.nova-lite-v1:0`). Very cheap; different inference profile, so a Global-profile problem does not take out both.
 - **External fallback:** Groq `openai/gpt-oss-120b`.
-- **Escalation if both Nova models fail PoC criteria:** Claude Haiku 5.5 via `in.anthropic.claude-haiku-5-5` — likely **unavailable**: it is billed through AWS Marketplace, which the AWS Free plan excludes. Usable only if the account is on the Paid plan, which the team cannot fund. Practical escalation instead: Nova Pro (`apac.amazon.nova-pro-v1:0`, tool calling unverified) or enabling Nova 2 Lite reasoning.
-- **Free-plan check:** both Nova candidates use cross-region inference profiles; PoC A1 must confirm a Free-plan account can call them. If it cannot, fall back to models that run in-region in Mumbai (e.g. `openai.gpt-oss-120b-1:0`, Converse tool calling unverified) or request guidance from AWS.
+- **If Nova 2 Lite fails the PoC:** try it with reasoning enabled. Another model needs a new decision in `TECHNICAL_DECISIONS.md`.
+- **Free-plan check:** Nova 2 Lite uses a cross-region inference profile; PoC A1 must confirm a Free-plan account can call it.
 
 Do not assume that every Nova model has the same capabilities: Nova Pro's model card does not list client tool calling, Nova Micro's Mumbai profile ID is unconfirmed, and the Sonic models do not support Converse at all.
 
-**Data routing note:** neither Nova candidate runs in-region in Mumbai. The APAC profile routes to six APAC regions; the Global profile may route anywhere AWS lists for it. Acceptable for a competition demo with test data; state it in `README.md`.
+**Data routing note:** Nova 2 Lite does not run in-region in Mumbai. The Global profile may route anywhere AWS lists for it. Acceptable for a competition demo with test data; state it in `README.md`.
 
 ## 5. Groq fallback (verified 22 Dec 2026)
 
@@ -161,9 +162,9 @@ IAM roles attached to compute (EC2/ECS) apply only if the agent later runs on AW
 | Model | Role | IAM policy | Status |
 |---|---|---|---|
 | Nova 2 Lite, `global.amazon.nova-2-lite-v1:0` | Primary | `TwiggyGenieNova2LiteInvoke` allows invoke and streaming | Profile listed as ACTIVE; the first request was blocked by AWS account verification, so invocation is **unproven** |
-| Nova Lite v1, `apac.amazon.nova-lite-v1:0` | Optional alternative | **None.** The policy above does not cover it | Expect `AccessDeniedException` until a separate policy covers its profile and model ARNs |
+| Nova Lite v1, `apac.amazon.nova-lite-v1:0` | Not used (TD-19) | **None.** The policy above does not cover it | Expect `AccessDeniedException` until a separate policy covers its profile and model ARNs |
 
-`TwiggyGenieBedrockProfileReadOnly` only allows listing profiles. Do not widen access with `AmazonBedrockFullAccess` or administrator rights. Under TD-19 the Phase 1 fallback is Groq, so Nova Lite v1 needs a policy only if it is adopted.
+`TwiggyGenieBedrockProfileReadOnly` only allows listing profiles. Do not widen access with `AmazonBedrockFullAccess` or administrator rights. The fallback is Groq (TD-19).
 
 Local development uses the `twiggy-genie-dev` profile, which holds temporary login credentials. The deployed app needs its own identity (table above).
 

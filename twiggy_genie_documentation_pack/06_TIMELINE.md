@@ -9,6 +9,18 @@ IST.
 This is an aggressive sprint. If work slips, cut optional scope before
 cutting security, order correctness or evaluation work.
 
+## Status on 22 December 2026
+
+Milestone 1 (foundation) is complete **locally**: workspace, schema and
+migrations, dataset import and validation, pricing calculator, internal cart and
+order functions, API health and readiness, web placeholder. Still open from Day 1:
+
+-   Neon has no tables. The migrations and import wait for approval.
+-   Simultaneous orders and cart changes were tested on a disposable PostgreSQL
+    18.7 server on 22 December, but not on Neon.
+-   No restaurant or menu query is exposed through the API yet (Day 2).
+-   No model or voice provider has been called successfully yet.
+
 ## Day 1 --- 22 December: foundation and dataset proof
 
 -   Keep the existing private repository; rename and publish it at
@@ -125,34 +137,28 @@ proves it.
 
 
 
-## Voice addition to the sprint plan
+## Voice in the sprint plan
 
-**Day 1:** run a short browser/provider spike: microphone permission, one transcription and one spoken response. Do not let this block dataset inspection or API setup.
-
-**Day 2:** add voice UI shell and provider adapter while commerce/auth work continues.
-
-**Day 3:** connect transcript input to the same agent/tool loop once MCP tools are available.
-
-**Day 4:** complete a usable voice ordering path: search, add/edit cart, read total, preview and explicit confirmation. Test deployment in target browsers.
-
-**Day 5:** test food-name/quantity transcription, transcript correction, “no/cancel”, network loss, microphone denial and confirmation safety. Include representative voice cases in the 25+ evaluation suite.
-
-P0 now includes a working voice path: push-to-talk + visible transcript + spoken response + same ordering tools. Defer wake-word/always-listening and advanced full-duplex polish if necessary, not basic voice ordering.
+Voice starts only after text ordering works through MCP and the web app
+(Day 4 exit), so it is P1 (TD-27). If time remains: push-to-talk, visible and
+correctable transcript, spoken reply, the same ordering tools and explicit
+confirmation. Test food names, quantities, "no/cancel", microphone denial and
+network loss.
 
 ## AI provider addition to the sprint plan (22 December 2026)
 
-**Day 1 (22 Dec):** check that the AWS credits cover Bedrock, and their expiry. Create keys (AWS PoC credentials, Groq, Sarvam) and store them in `.env`, never in chat or Git. Run Bedrock PoC A1–A3 for both Nova candidates and Sarvam PoC B1–B3 with a handful of recorded clips. These must not block dataset inspection.
+**Day 1 (22 Dec):** check that the AWS credits cover Bedrock, and their expiry. Create keys (AWS PoC credentials, Groq, Sarvam) and store them in `.env`, never in chat or Git. Run Bedrock PoC A1–A3 and Sarvam PoC B1–B3 with a handful of recorded clips. These must not block dataset inspection.
 
-**Day 2 (23 Dec):** finish PoC A4–A8 and B4–B8; **choose the primary model** using the criteria in `AI_FAILOVER_STRATEGY.md` §9A. Build the router with the primary and secondary Bedrock candidates and the error classifier. Add the `tool_executions` table with the commerce schema.
+**Day 2 (23 Dec):** finish PoC A4–A8 and B4–B8; **accept or reject Nova 2 Lite** using the criteria in `AI_FAILOVER_STRATEGY.md` §9A. Build the router with Bedrock and the error classifier.
 
-**Day 3 (24 Dec):** connect the router to the explicit step loop and the MCP tools; add the one-step Groq fallback, bounded retries and app-level cost caps.
+**Day 3 (24 Dec):** add the conversation and `tool_executions` tables in a second migration (TD-28); connect the router to the explicit step loop and the MCP tools; add the one-step Groq fallback, bounded retries and app-level cost caps.
 
-**Day 4 (25 Dec):** voice proxy routes (`/api/voice/stt`, `/api/voice/tts`) and the end-to-end voice journey; deploy with production credentials (OIDC or least-privilege IAM user).
+**Day 4 (25 Dec):** deploy with production credentials (OIDC or least-privilege IAM user).
 
-**Day 5 (26 Dec):** failover tests C1–C8 and voice end-to-end tests D1–D6 inside the 25+ evaluation suite; report cost per completed order and per evaluation run.
+**Day 5 (26 Dec):** failover tests C1–C8 (and voice tests D1–D6 if voice is built) inside the 25+ evaluation suite; report cost per completed order and per evaluation run.
 
 **Priority ladder additions:**
 
-- **P0:** Bedrock primary model with tool calling; error classification; idempotent tool execution; honest failure messages; Sarvam push-to-talk STT/TTS; text fallback when voice fails; cost caps.
-- **P1:** Groq fallback; cost dashboard in the README.
+- **P0:** Bedrock primary model with tool calling; error classification; idempotent tool execution; honest failure messages; cost caps.
+- **P1:** Groq fallback; Sarvam push-to-talk STT/TTS with text fallback when voice fails; cost dashboard in the README.
 - **P2:** realtime streaming voice, barge-in polish, an alternative STT adapter, Nova Sonic evaluation.

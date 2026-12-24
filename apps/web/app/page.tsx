@@ -1,282 +1,149 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { call, chat, placeOrder, RequestError, type Cart, type ChatEvent, type Dish, type Order, type Preview, type SearchResult } from "./api";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState, type FormEvent, type PointerEvent } from "react";
+import { Chilli, Logo, Plate } from "./art";
+import { Dabba } from "./Dabba";
+import "./landing.css";
 
-const ALLERGENS = ["dairy", "gluten", "soy", "peanut", "tree_nut", "egg", "shellfish"];
-const CITIES = ["Bengaluru", "Chennai", "Delhi", "Hyderabad", "Mumbai", "Pune"];
-const DIETS = { veg: "Vegetarian", eggetarian: "Eggetarian", jain: "Jain", nonveg: "Everything" };
-const STEPS = ["PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED"];
-const TOOL_TEXT: Record<string, string> = {
-  search_restaurants: "Searching", get_menu: "Reading the menu", add_to_cart: "Updating the cart", view_cart: "Checking the cart",
-  preview_order: "Preparing the order", place_order: "Placing the order", track_order: "Checking the order", cancel_order: "Cancelling the order",
+const WISHES = ["Something spicy under ₹300", "A light Jain lunch", "Chicken biryani for two", "A dessert under ₹150"];
+const wishLink = (wish: string) => `/order?wish=${encodeURIComponent(wish)}`;
+
+/** The scroll story. Each part shows one tier of the dabba. */
+const STORY = [
+  { tier: 1, title: "It never forgets what you can’t eat.", text: "Tell Genie once: Jain, no peanuts, no dairy. Dishes that list your allergens, or break your diet, can’t get into your cart. The server checks it, not just the AI." },
+  { tier: 2, title: "₹400 means ₹400.", text: "Your budget covers the whole bill. Genie looks for the best-rated food inside it, and never quietly goes over." },
+];
+
+const CUISINES = [
+  ["Biryani", "Slow, layered, worth it"], ["South Indian", "Crisp dosas, soft idlis"], ["Street Food", "Pav, puri, repeat"], ["North Indian", "Butter on butter"],
+  ["Chinese", "Wok-tossed, desi style"], ["Seafood", "Prawns, crab, fish fry"], ["Healthy", "Good, and good for you"], ["Desserts", "There is always room"],
+];
+
+const HEAT = [
+  { name: "Cool as raita", wish: "Something mild, not spicy at all", note: "For delicate days.", colour: "#bfe3a5" },
+  { name: "A gentle hello", wish: "Something with just a little spice", note: "You’ll notice it. You’ll like it.", colour: "#ffd84d" },
+  { name: "Properly warm", wish: "Something medium spicy", note: "The way it was meant to be.", colour: "#ffab2e" },
+  { name: "Bring a lassi", wish: "Something spicy", note: "Forehead starts to shine.", colour: "#ff7a2f" },
+  { name: "Genie, help!", wish: "The spiciest thing you have", note: "You were warned.", colour: "#ff5136" },
+];
+
+const TOOLS = [
+  ["search_restaurants", "Finds open kitchens in your city with food you can eat.", "#f2a900"], ["get_menu", "Reads one restaurant’s menu, minus what isn’t safe for you.", "#d7261b"],
+  ["add_to_cart", "Adds a dish, changes how many, or takes it out.", "#6f9f2e"], ["view_cart", "Shows the exact total against your budget.", "#8a3b12"],
+  ["preview_order", "Freezes the order for ten minutes so you can check it.", "#e8772e"], ["place_order", "Orders it, only after you approve that exact preview.", "#7a1140"],
+  ["track_order", "Follows your food from kitchen to door.", "#c9a26a"], ["cancel_order", "Changes your mind, until cooking starts.", "#2b0a1f"],
+];
+
+/** Tilts a card towards the pointer. */
+const tilt = (e: PointerEvent<HTMLElement>) => {
+  const box = e.currentTarget.getBoundingClientRect();
+  e.currentTarget.style.setProperty("--ry", `${((e.clientX - box.left) / box.width - 0.5) * 22}deg`);
+  e.currentTarget.style.setProperty("--rx", `${((e.clientY - box.top) / box.height - 0.5) * -22}deg`);
 };
-const rupees = (amount: number) => `₹${amount.toLocaleString("en-IN")}`;
-const words = (text: string) => text.replace(/_/g, " ").toLowerCase();
+const level = (e: PointerEvent<HTMLElement>) => { e.currentTarget.style.removeProperty("--rx"); e.currentTarget.style.removeProperty("--ry"); };
 
-type Tool = Extract<ChatEvent, { type: "tool" }>;
-type Entry = { from: "user" | "genie" | "problem"; text: string } | { from: "tool"; tool: Tool } | { from: "results"; results: SearchResult };
+export default function Landing() {
+  const router = useRouter();
+  const [step, setStep] = useState(0);
+  const [peek, setPeek] = useState(-1);
+  const [said, setSaid] = useState(false);
+  const [heat, setHeat] = useState(2);
+  const [tool, setTool] = useState(4);
+  const panels = useRef<(HTMLElement | null)[]>([]);
 
-export default function Home() {
-  const [token, setToken] = useState<string | null>(null);
-  const [ready, setReady] = useState(false);
-  useEffect(() => { setToken(sessionStorage.getItem("token")); setReady(true); }, []);
-  if (!ready) return null;
-  const change = (value: string | null) => {
-    if (value) sessionStorage.setItem("token", value); else sessionStorage.removeItem("token");
-    setToken(value);
+  useEffect(() => {
+    const watch = new IntersectionObserver((entries) => {
+      for (const e of entries) if (e.isIntersecting) { setStep(Number((e.target as HTMLElement).dataset.step)); setPeek(-1); }
+    }, { rootMargin: matchMedia("(max-width: 800px)").matches ? "-72% 0px -28% 0px" : "-50% 0px -50% 0px" }); // On a phone the dabba covers the top half.
+    for (const p of panels.current) if (p) watch.observe(p);
+    return () => watch.disconnect();
+  }, []);
+
+  const wish = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const text = String(new FormData(e.currentTarget).get("wish")).trim();
+    router.push(text ? wishLink(text) : "/order");
   };
-  return token ? <Genie key={token} token={token} onSignOut={() => change(null)} /> : <Setup onReady={change} />;
-}
-
-function Setup({ onReady }: { onReady: (token: string) => void }) {
-  const [problem, setProblem] = useState("");
-  const [busy, setBusy] = useState(false);
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const form = new FormData(event.currentTarget);
-    setBusy(true);
-    try {
-      const { token } = await call<{ token: string }>("/eval/token", null, {
-        diet: form.get("diet"), city: form.get("city"), budget: Number(form.get("budget")), allergens: form.getAll("allergens"),
-      });
-      onReady(token);
-    } catch (error) {
-      setProblem((error as Error).message);
-      setBusy(false);
-    }
-  }
-  return (
-    <main className="setup">
-      <h1>Twiggy Genie</h1>
-      <p>Tell Genie what you can eat. These rules apply to every search and every order.</p>
-      <form onSubmit={submit}>
-        <label>City<select name="city">{CITIES.map((c) => <option key={c}>{c}</option>)}</select></label>
-        <label>Diet<select name="diet">{Object.entries(DIETS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
-        <fieldset>
-          <legend>Avoid these allergens</legend>
-          {ALLERGENS.map((a) => <label key={a} className="choice"><input type="checkbox" name="allergens" value={a} />{words(a)}</label>)}
-        </fieldset>
-        <label>Most you want to spend on one order (₹)<input name="budget" type="number" min={1} max={100000} defaultValue={500} required /></label>
-        {problem && <p role="alert" className="problem">{problem}</p>}
-        <button className="primary" disabled={busy}>{busy ? "Starting…" : "Start ordering"}</button>
-      </form>
-    </main>
-  );
-}
-
-function Genie({ token, onSignOut }: { token: string; onSignOut: () => void }) {
-  const [entries, setEntries] = useState<Entry[]>([]);
-  const [cart, setCart] = useState<Cart | null>(null);
-  const [preview, setPreview] = useState<Preview | null>(null);
-  const [order, setOrder] = useState<Order | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState("");
-  const conversation = useRef<string | undefined>(undefined);
-  const end = useRef<HTMLDivElement>(null);
-  const add = (entry: Entry) => setEntries((all) => [...all, entry]);
-
-  const fail = useCallback((error: unknown) => {
-    if (error instanceof RequestError && error.status === 401) return onSignOut();
-    setProblem((error as Error).message);
-  }, [onSignOut]);
-  /** One action at a time, with one place for its error. */
-  async function run(action: () => Promise<void>) {
-    setBusy(true);
-    setProblem("");
-    try { await action(); } catch (error) { fail(error); } finally { setBusy(false); }
-  }
-  const refreshCart = useCallback(async () => setCart(await call<Cart>("/cart", token)), [token]);
-  const refreshOrder = useCallback(async () => {
-    try { setOrder(await call<Order>("/orders/latest", token)); } catch (error) {
-      if (!(error instanceof RequestError && error.status === 404)) throw error;
-    }
-  }, [token]);
-
-  useEffect(() => { refreshCart().catch(fail); refreshOrder().catch(fail); }, [refreshCart, refreshOrder, fail]);
-  // On a phone the approval is above the chat, so show it when there is something to approve.
-  useEffect(() => {
-    const approval = window.matchMedia("(max-width: 800px)").matches ? document.querySelector(".approve") : null;
-    if (approval) approval.scrollIntoView({ block: "center" }); else end.current?.scrollIntoView({ block: "end" });
-  }, [entries, preview]);
-  const moving = order !== null && order.status !== "DELIVERED" && order.status !== "CANCELLED";
-  useEffect(() => {
-    if (!moving) return;
-    const timer = setInterval(() => { refreshOrder().catch(() => {}); }, 15_000);
-    return () => clearInterval(timer);
-  }, [moving, refreshOrder]);
-
-  function onEvent(event: ChatEvent) {
-    if (event.type === "conversation") conversation.current = event.conversation_id;
-    if (event.type === "text") add({ from: "genie", text: event.text });
-    if (event.type === "error") add({ from: "problem", text: event.error.message });
-    if (event.type !== "tool") return;
-    if (event.status === "running") return add({ from: "tool", tool: event });
-    setEntries((all) => {
-      const at = all.findLastIndex((e) => e.from === "tool" && e.tool.id === event.id && e.tool.status === "running");
-      return all.map((e, i) => (i === at ? { from: "tool", tool: event } : e));
-    });
-    if (event.status !== "succeeded") return;
-    if (event.name === "search_restaurants") add({ from: "results", results: event.result as SearchResult });
-    if (event.name === "add_to_cart") { setCart(event.result as Cart); setPreview(null); }
-    if (event.name === "preview_order") setPreview(event.result as Preview);
-    if (event.name === "track_order" || event.name === "cancel_order") setOrder(event.result as Order);
-  }
-  const say = (message: string) => run(async () => {
-    add({ from: "user", text: message });
-    try { await chat(token, { message, conversation_id: conversation.current }, onEvent); } finally { await refreshCart(); }
-  });
-  const search = (query: string) => run(async () => {
-    add({ from: "user", text: `Search: ${query || "best dishes"}` });
-    add({ from: "results", results: await call<SearchResult>(`/restaurants?query=${encodeURIComponent(query)}`, token) });
-  });
-  const setQuantity = (dish_id: string, quantity: number, mode: "add" | "set") => run(async () => {
-    const send = (replace_cart: boolean) => call<Cart>("/cart/items", token, { dish_id, quantity, mode, replace_cart });
-    setPreview(null);
-    try { setCart(await send(false)); } catch (error) {
-      if (!(error instanceof RequestError && error.code === "different_restaurant")) throw error;
-      if (window.confirm("Your cart has dishes from another restaurant. Empty it and add this dish?")) setCart(await send(true));
-    }
-  });
-  const review = () => run(async () => setPreview(await call<Preview>("/orders/preview", token, {})));
-  const approve = (highValue: boolean) => run(async () => {
-    try {
-      setOrder(await placeOrder(token, preview!, highValue));
-      setPreview(null);
-    } catch (error) {
-      // Keep the card after a lost answer, so that trying again uses the same confirmation.
-      if (error instanceof RequestError && error.status < 500) setPreview(null);
-      throw error;
-    } finally { await refreshCart(); }
-  });
-  const cancel = () => run(async () => setOrder(await call<Order>(`/orders/${order!.order_id}/cancel`, token, {})));
+  const panel = (i: number) => ({ "data-step": i, ref: (el: HTMLElement | null) => { panels.current[i] = el; } });
+  const tier = step === 0 ? peek : (STORY[step - 1]?.tier ?? -1);
 
   return (
-    <div className="app">
-      <header><h1>Twiggy Genie</h1><button onClick={onSignOut}>Change profile</button></header>
-      <main className="chat">
-        <div className="messages" aria-live="polite">
-          {entries.length === 0 && <p className="hint">Try “something spicy under 300” or “chicken biryani for two”.</p>}
-          {entries.map((entry, i) => <Message key={i} entry={entry} busy={busy} onAdd={(d) => setQuantity(d.dish_id, 1, "add")} />)}
-          <div ref={end} />
+    <div className="landing">
+      <main>
+        <div className={`stage s${step}`}>
+          <header className="top">
+            <Logo />
+            <nav aria-label="Main"><a href="#counter">The counter</a><a href="#heat">Pick your heat</a><a href="#tools">For AI apps</a><Link className="pill" href="/order">Start ordering</Link></nav>
+          </header>
+          <div className="pin"><Dabba tier={tier} sealed={step === 3 && said} hop={said ? 1 : 0} onTap={() => step === 0 && setPeek((p) => (p === 0 ? -1 : p === -1 ? 2 : p - 1))} /></div>
+          <div className="panels">
+            <section {...panel(0)} className="hero">
+              <h1>Open the dabba. Make a wish.</h1>
+              <p>Say what you feel like eating, the way you’d tell a friend. Genie finds it, and orders only when you say yes.</p>
+              <form className="wish" onSubmit={wish}>
+                <input name="wish" aria-label="What do you feel like eating?" placeholder="I feel like something…" maxLength={200} autoComplete="off" />
+                <button>Wish</button>
+              </form>
+              <ul className="chips">{WISHES.map((w) => <li key={w}><Link href={wishLink(w)}>{w}</Link></li>)}</ul>
+            </section>
+            {STORY.map((s, i) => <section key={s.title} {...panel(i + 1)}><h2>{s.title}</h2><p>{s.text}</p></section>)}
+            <section {...panel(3)}>
+              <h2>{said ? "Packed. That’s how it works." : "Nothing moves until you say yes."}</h2>
+              <p>{said ? "One yes, one order. Pressing twice can’t order twice." : "You see the dishes, the total and the address first. No yes, no order. Above ₹2,000, Genie asks again."}</p>
+              <button className="big" onClick={() => setSaid(!said)}>{said ? "Open it again" : "Go on, say yes"}</button>
+            </section>
+          </div>
         </div>
-        {problem && <p role="alert" className="problem">{problem}</p>}
-        <Composer busy={busy} onSend={say} onSearch={search} />
-      </main>
-      <aside>
-        {order && <OrderCard order={order} busy={busy} onCancel={cancel} />}
-        {preview ? <PreviewCard key={preview.confirmation_id} preview={preview} busy={busy} onApprove={approve} onClose={() => setPreview(null)} />
-          : <CartCard cart={cart} busy={busy} onQuantity={(id, quantity) => setQuantity(id, quantity, "set")} onReview={review} />}
-      </aside>
-    </div>
-  );
-}
 
-function Composer({ busy, onSend, onSearch }: { busy: boolean; onSend: (text: string) => void; onSearch: (text: string) => void }) {
-  const [text, setText] = useState("");
-  const use = (action: (text: string) => void) => { action(text.trim()); setText(""); };
-  return (
-    <form className="composer" onSubmit={(e) => { e.preventDefault(); if (text.trim() && !busy) use(onSend); }}>
-      <input aria-label="Message" placeholder="What would you like to eat?" value={text} maxLength={1000} onChange={(e) => setText(e.target.value)} />
-      <button type="button" disabled={busy} onClick={() => use(onSearch)} title="Find dishes without the assistant">Search</button>
-      <button className="primary" disabled={busy || !text.trim()}>{busy ? "Working…" : "Ask Genie"}</button>
-    </form>
-  );
-}
-
-function Message({ entry, busy, onAdd }: { entry: Entry; busy: boolean; onAdd: (dish: Dish) => void }) {
-  if (entry.from === "tool") {
-    const { name, status, result } = entry.tool;
-    const reason = (result?.error as { message?: string } | undefined)?.message;
-    return <p className={`tool ${status}`}>{TOOL_TEXT[name] ?? "Working"}{{ running: "…", succeeded: " ✓", failed: ` ✗ ${reason ?? ""}` }[status]}</p>;
-  }
-  if (entry.from !== "results") return <p className={`bubble ${entry.from}`} role={entry.from === "problem" ? "alert" : undefined}>{entry.text}</p>;
-  const { restaurants, exact_match, closed_matches, available_cuisines } = entry.results;
-  return (
-    <div className="results">
-      {!exact_match && <p className="hint">
-        No exact match{closed_matches.length > 0 && `: ${closed_matches.join(", ")} is closed`}.
-        {restaurants.length > 0 ? " These are similar." : ` Available near you: ${available_cuisines.join(", ") || "nothing that fits your profile"}.`}
-      </p>}
-      {restaurants.map((r) => (
-        <section key={r.restaurant_id}>
-          <h3>{r.name} <small>{r.cuisine} · ★ {r.rating}</small></h3>
-          <ul>{r.dishes.map((d) => (
-            <li key={d.dish_id}>
-              <div><strong>{d.name}</strong><small>{words(d.veg_type)} · spice {d.spice_level}/5 · ★ {d.rating} · about {d.delivery_minutes} min · {d.listed_allergens.length > 0 ? `contains ${d.listed_allergens.map(words).join(", ")}` : "no listed allergens"}</small></div>
-              <button disabled={busy} onClick={() => onAdd(d)} aria-label={`Add ${d.name} from ${r.name}`}>{rupees(d.price)} · Add</button>
-            </li>
+        <section id="counter" className="counter">
+          <div className="head"><h2>What’s on the counter?</h2><p>3,000 dishes from 120 restaurants in Bengaluru, Chennai, Delhi, Hyderabad, Mumbai and Pune.</p></div>
+          <ul>{CUISINES.map(([name, line]) => (
+            <li key={name}><Link href={wishLink(`The best ${name.toLowerCase().replace("indian", "Indian").replace("chinese", "Chinese")} food near me`)} onPointerMove={tilt} onPointerLeave={level}>
+              <Plate name={name} /><strong>{name}</strong><span>{line}</span>
+            </Link></li>
           ))}</ul>
         </section>
-      ))}
+
+        <section id="heat" className="heat" style={{ background: HEAT[heat].colour }}>
+          <div>
+            <h2>{HEAT[heat].name}</h2>
+            <p>{HEAT[heat].note}</p>
+            <Link className="big" href={wishLink(HEAT[heat].wish)}>Wish for this</Link>
+          </div>
+          <fieldset>
+            <legend>How hot do you want it?</legend>
+            {HEAT.map((h, i) => (
+              <label key={h.name} className={i <= heat ? "on" : ""}>
+                <input type="radio" name="heat" checked={i === heat} onChange={() => setHeat(i)} aria-label={h.name} /><Chilli />
+              </label>
+            ))}
+          </fieldset>
+        </section>
+
+        <section id="tools" className="tools">
+          <div className="masala" role="group" aria-label="The eight tools">
+            {TOOLS.map(([name, , colour], i) => (
+              <button key={name} aria-label={name} aria-pressed={i === tool} onClick={() => setTool(i)} onPointerEnter={(e) => e.pointerType === "mouse" && setTool(i)}
+                style={{ "--a": `${i * 45}deg`, "--spice": colour } as React.CSSProperties}><i /></button>
+            ))}
+            <span aria-hidden="true">8 tools</span>
+          </div>
+          <div>
+            <h2>Already have an AI you like?</h2>
+            <p>Genie’s kitchen speaks MCP, so your own assistant can order here too. It gets eight tools, like the tins in a masala box, and the same rules as everyone else.</p>
+            <div className="tin" aria-live="polite"><code>{TOOLS[tool][0]}</code><p>{TOOLS[tool][1]}</p></div>
+          </div>
+        </section>
+
+        <section className="last">
+          <h2>Hungry yet?</h2>
+          <p>Tell Genie your city, your diet and your limit. Then wish away.</p>
+          <Link className="big" href="/order">Start ordering</Link>
+        </section>
+      </main>
+      <footer><Logo /><p>Built for the India AI Open. This is a demonstration: restaurants and dishes come from the contest dataset, and no real food is delivered.</p></footer>
     </div>
-  );
-}
-
-function Totals({ cart }: { cart: Cart }) {
-  return <>
-    {cart.fees > 0 && <p className="row"><span>Fees (simulated)</span><span>{rupees(cart.fees)}</span></p>}
-    {cart.discount > 0 && <p className="row"><span>Discount</span><span>−{rupees(cart.discount)}</span></p>}
-    <p className="row total"><span>Total</span><span>{rupees(cart.total)}</span></p>
-  </>;
-}
-
-function CartCard({ cart, busy, onQuantity, onReview }: { cart: Cart | null; busy: boolean; onQuantity: (id: string, quantity: number) => void; onReview: () => void }) {
-  if (!cart || cart.items.length === 0) return <section className="card"><h2>Your cart</h2><p className="hint">Nothing here yet.</p></section>;
-  const over = cart.budget?.over_by ?? 0;
-  return (
-    <section className="card">
-      <h2>Your cart</h2><p className="hint">{cart.restaurant?.name}</p>
-      {cart.items.map((item) => (
-        <div key={item.dish_id} className="row">
-          <span>{item.name}</span>
-          <span className="quantity">
-            <button disabled={busy} aria-label={`One less ${item.name}`} onClick={() => onQuantity(item.dish_id, item.quantity - 1)}>−</button>{item.quantity}
-            <button disabled={busy} aria-label={`One more ${item.name}`} onClick={() => onQuantity(item.dish_id, item.quantity + 1)}>+</button>
-            <span>{rupees(item.line_price)}</span>
-          </span>
-        </div>
-      ))}
-      <Totals cart={cart} />
-      {over > 0 && <p className="problem">{rupees(over)} over your {rupees(cart.budget!.limit)} limit.</p>}
-      <button className="primary" disabled={busy || (over > 0 && cart.budget!.is_hard_limit)} onClick={onReview}>Review order</button>
-    </section>
-  );
-}
-
-function PreviewCard({ preview, busy, onApprove, onClose }: { preview: Preview; busy: boolean; onApprove: (highValue: boolean) => void; onClose: () => void }) {
-  const [askedAgain, setAskedAgain] = useState(false);
-  const [expired, setExpired] = useState(false);
-  useEffect(() => {
-    const timer = setTimeout(() => setExpired(true), Math.max(0, Date.parse(preview.expires_at) - Date.now()));
-    return () => clearTimeout(timer);
-  }, [preview.expires_at]);
-  return (
-    <section className="card approve" aria-label="Order approval">
-      <h2>Approve this order?</h2><p className="hint">{preview.restaurant?.name}</p>
-      {preview.items.map((item) => <p key={item.dish_id} className="row"><span>{item.quantity} × {item.name}</span><span>{rupees(item.line_price)}</span></p>)}
-      <Totals cart={preview} />
-      <p>To: {preview.delivery_address}<br />In about {preview.delivery_minutes} minutes</p>
-      {expired ? <p className="problem">This preview has expired. Review the order again.</p>
-        : askedAgain ? <>
-          <p className="problem">This is above ₹2,000. Do you really want to spend {rupees(preview.total)}?</p>
-          <button className="primary" disabled={busy} onClick={() => onApprove(true)}>Yes, spend {rupees(preview.total)}</button>
-        </>
-        : <button className="primary" disabled={busy} onClick={() => (preview.needs_extra_confirmation ? setAskedAgain(true) : onApprove(false))}>Approve and order</button>}
-      <button disabled={busy} onClick={onClose}>Back to cart</button>
-    </section>
-  );
-}
-
-function OrderCard({ order, busy, onCancel }: { order: Order; busy: boolean; onCancel: () => void }) {
-  const reached = STEPS.indexOf(order.status);
-  return (
-    <section className="card" aria-label="Latest order">
-      <h2>{order.status === "CANCELLED" ? "Order cancelled" : `Order ${words(order.status)}`}</h2>
-      <p className="hint">{order.restaurant} · {order.items.map((i) => `${i.quantity} × ${i.name}`).join(", ")} · {rupees(order.total)}</p>
-      {reached >= 0 && <ol className="steps">{STEPS.map((s, i) => <li key={s} className={i <= reached ? "reached" : ""} aria-current={i === reached ? "step" : undefined}>{words(s)}</li>)}</ol>}
-      {order.minutes_until_delivery !== null && order.status !== "DELIVERED" && <p>About {order.minutes_until_delivery} minutes to go</p>}
-      {order.can_cancel && <button disabled={busy} onClick={onCancel}>Cancel order</button>}
-    </section>
   );
 }

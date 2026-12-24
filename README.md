@@ -10,11 +10,10 @@ Built and tested locally; nothing is deployed:
 - Exact pricing calculator, in integer paise
 - Ordering API: test tokens, search, menu, cart, preview, approval, placing, tracking and cancelling
 - The eight competition tools on `/mcp` (Streamable HTTP, bearer token)
-- Chat agent: tool loop, fallback provider, spending caps. Tested with a scripted stand-in only; no real model has answered yet
-- Web page: profile, chat, search, cart, approval and order tracking
-- 45 evaluations on the real dataset with scripted tool calls, no AI model yet
+- Chat agent: tool loop, fallback provider, spending caps. Tests use a scripted stand-in; only 3 of the 40 sample requests have been tried with a real model (Groq), and Bedrock never
+- Web app: a 3D landing page at `/`, and ordering at `/order` (house rules, chat, browse, cart, approval, tracking)
+- 45 evaluations on the real dataset with scripted tool calls
 - API with `/health` and `/ready`
-- Placeholder web page
 
 Not built yet: login and voice. The hosted database has no tables yet.
 

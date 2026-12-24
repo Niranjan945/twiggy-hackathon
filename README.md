@@ -11,8 +11,8 @@ Built and tested locally; nothing is deployed:
 - Ordering API: test tokens, search, menu, cart, preview, approval, placing, tracking and cancelling
 - The eight competition tools on `/mcp` (Streamable HTTP, bearer token)
 - Chat agent: tool loop, fallback provider, spending caps. Tests use a scripted stand-in; only 3 of the 40 sample requests have been tried with a real model (Groq), and Bedrock never
-- Web app: a 3D landing page at `/`, and ordering at `/order` (house rules, chat, browse, cart, approval, tracking)
-- 45 evaluations on the real dataset with scripted tool calls
+- Web app: a landing page at `/`, and ordering at `/order` (rules, chat with Genie, search, menus, cart, approval, tracking)
+- 54 evaluations on the real dataset with scripted tool calls
 - API with `/health` and `/ready`
 
 Not built yet: login and voice. The hosted database has no tables yet.
@@ -84,5 +84,7 @@ pnpm db:validate                          # read-only: compare the database with
 | `packages/db` | Schema, migrations, dataset import, cart and order functions, restricted login (`sql/app-role.sql`) |
 | `data/evaluation` | Known prompt injections in the dataset, used as test cases |
 | `twiggy_genie_documentation_pack` | Plans and decisions; start with `00_READ_ME.md` |
+
+Dish pictures are our own drawings. After changing `apps/web/scripts/draw-food.ts`, run `node apps/web/scripts/draw-food.ts` and commit `apps/web/public`.
 
 Third-party licences: `THIRD_PARTY_NOTICES.md`.

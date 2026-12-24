@@ -130,6 +130,16 @@ describe.skipIf(!datasetAvailable)("evaluations on the real dataset", () => {
       }
     });
 
+    it.each([{ city: "Chennai", diet: "jain", allergens: ["dairy"], budget: 300 }, { city: "Bengaluru", diet: "nonveg", allergens: [], budget: 5_000 }])("cuisine buttons for %j lead only to food this person can order", async (p) => {
+      const { token } = await (await fetch(`${origin}/api/eval/token`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(p) })).json() as { token: string };
+      const { cuisines } = await (await fetch(`${origin}/api/cuisines`, { headers: { authorization: `Bearer ${token}` } })).json() as { cuisines: { cuisine: string; restaurants: number }[] };
+      const sellers = data.restaurants.filter((r) => r.city === p.city && r.isOpen && data.dishes.some((d) => d.restaurantId === r.id && suits(p, d) && d.pricePaise <= p.budget * 100));
+      const expected = [...Map.groupBy(sellers, (r) => r.cuisine)].map(([cuisine, all]) => ({ cuisine, restaurants: all.length })).sort((a, b) => (a.cuisine < b.cuisine ? -1 : 1));
+      expect(expected.length).toBeGreaterThan(0);
+      expect(cuisines).toEqual(expected);
+      expect((await fetch(`${origin}/api/cuisines`)).status).toBe(401);
+    });
+
     it("a restaurant asked for by name is still found, whatever it sells", async () => {
       const found = await (await signIn())("search_restaurants", { query: "Biryani Express" });
       expect([found.exact_match, found.restaurants.map((r: Json) => [r.name, r.cuisine])]).toEqual([true, [["Biryani Express 31", "Desserts"]]]);

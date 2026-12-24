@@ -1,6 +1,6 @@
 import { centreOf, deliveryMinutes, travelMinutes, type Place } from "@twiggy/core/orders";
 import { safetyProblem } from "@twiggy/core/policy";
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import { hardBudget, type Account } from "./accounts.ts";
 import type { Db } from "./dataset.ts";
 import { OrderingError } from "./orders.ts";
@@ -106,6 +106,17 @@ export async function searchRestaurants(db: Db, account: Account, search: Search
         ({ dishId, name, pricePaise, rating, vegType, spiceLevel, listedAllergens: allergens, deliveryMinutes: minutes })),
     })),
   };
+}
+
+/** Cuisines with an open restaurant and at least one dish this user can have, so that no choice leads nowhere. */
+export async function openCuisines(db: Db, account: Account) {
+  const { restaurant: r, dish: d } = schema;
+  const rows = await db.select({ id: r.id, cuisine: r.cuisine, vegType: d.vegType, jainFriendly: d.jainFriendly, allergens: d.allergens, pricePaise: d.pricePaise })
+    .from(d).innerJoin(r, eq(r.id, d.restaurantId)).where(and(eq(r.city, account.city), eq(r.isOpen, true)));
+  const allowed = rows.filter((row) => !safetyProblem(account, row) && row.pricePaise <= (hardBudget(account) ?? Infinity));
+  return [...Map.groupBy(allowed, (row) => row.cuisine)]
+    .map(([cuisine, dishes]) => ({ cuisine, restaurants: new Set(dishes.map((row) => row.id)).size }))
+    .sort((a, b) => a.cuisine.localeCompare(b.cuisine));
 }
 
 /** The dishes this user can have. The rest are only counted, so nothing unsafe is suggested. */

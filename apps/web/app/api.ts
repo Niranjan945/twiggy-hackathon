@@ -1,7 +1,9 @@
-export type Dish = { dish_id: string; name: string; price: number; rating: number; veg_type: string; spice_level: number; listed_allergens: string[]; delivery_minutes: number };
-export type SearchResult = { exact_match: boolean; closed_matches: string[]; available_cuisines: string[]; restaurants: { restaurant_id: string; name: string; cuisine: string; rating: number; dishes: Dish[] }[] };
+export type Dish = { dish_id: string; name: string; price: number; rating: number; veg_type: string; spice_level: number; listed_allergens: string[]; delivery_minutes?: number; prep_minutes?: number };
+export type Kitchen = { restaurant_id: string; name: string; cuisine: string; rating: number; matching_dishes: number; dishes: Dish[] };
+export type SearchResult = { exact_match: boolean; closed_matches: string[]; available_cuisines: string[]; restaurants: Kitchen[] };
+export type Menu = { restaurant_id: string; name: string; cuisine: string; rating: number; is_open: boolean; delivers_to_you: boolean; hidden_for_diet_or_allergens: number; dishes: Dish[] };
 export type Cart = {
-  restaurant: { restaurant_id: string; name: string } | null;
+  restaurant: { restaurant_id: string; name: string; is_open: boolean } | null;
   items: { dish_id: string; name: string; quantity: number; unit_price: number; line_price: number }[];
   subtotal: number; fees: number; discount: number; total: number;
   budget: { limit: number; is_hard_limit: boolean; over_by: number } | null;

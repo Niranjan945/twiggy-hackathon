@@ -2,6 +2,14 @@
 
 Each entry: decision, status, reason, consequences. Status is one of **Accepted**, **Proposed (needs PoC)** or **Superseded**. Newest first.
 
+## TD-48 — The website is built around the person's rules, with drawn food and no 3D
+**Status:** Accepted. **Date:** 24 Dec 2026. Replaces the 3D dabba, which is kept in Git history (`5892506`).
+- Food is served on a banana leaf, and dishes that break the chosen rules leave it. Ordering shows Genie, the food and the order side by side; phones get three tabs.
+- The dataset has no photos, so each of its 46 dishes has our own drawing, and the pages say so. They are saved as WebP: as live SVG the landing page scrolled at 11 frames a second on the development laptop, and as WebP at 60. Without three.js the page no longer needs WebGL.
+- A wish typed on the landing page is passed on in session storage, never in the address, so a link from another site cannot make Genie act.
+- `GET /api/cuisines` lists only cuisines with something this person can order. It is for the web page and is not a tool.
+- Changing the rules opens a new account, because a budget and diet belong to an evaluator account. The page says what is lost before saving.
+
 ## TD-47 — Without a model, Genie searches by words
 **Status:** Accepted. **Date:** 24 Dec 2026.
 When no AI provider can answer the first step, a simple wish ("biryani under 300") runs `search_restaurants` directly. The reply says that the AI is missing and lists what was searched for. It never changes a cart or order, and it does not try when the message mentions an allergy, a diet, a refusal or an order: missing "no peanuts" would be worse than no answer.

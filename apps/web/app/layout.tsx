@@ -1,21 +1,20 @@
 import type { Metadata, Viewport } from "next";
-import { Anek_Latin, Shrikhand } from "next/font/google";
+import { Anek_Latin } from "next/font/google";
 import type { ReactNode } from "react";
 import "./globals.css";
 
-// Both are Indian type designs. Next.js serves them from our own site.
-const display = Shrikhand({ weight: "400", subsets: ["latin"], variable: "--display" });
-const text = Anek_Latin({ subsets: ["latin"], variable: "--text" });
+// An Indian type family with a width axis: wide for titles, normal for text. Next.js serves it from our own site.
+const text = Anek_Latin({ subsets: ["latin"], axes: ["wdth"], variable: "--text" });
 
 export const metadata: Metadata = {
-  title: "Twiggy Genie: open the dabba, make a wish",
-  description: "Say what you feel like eating. Genie finds it, respects your diet, allergies and budget, and orders only when you say yes.",
+  title: "Twiggy Genie: food that follows your rules",
+  description: "Say what you feel like eating. Genie finds dishes that fit your diet, allergies and budget, and orders only when you say yes.",
 };
-export const viewport: Viewport = { themeColor: "#ffb612" };
+export const viewport: Viewport = { themeColor: "#ffffff" };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" className={`${display.variable} ${text.variable}`}>
+    <html lang="en" className={text.variable} data-scroll-behavior="smooth">
       <body>{children}</body>
     </html>
   );

@@ -1,6 +1,6 @@
 import { DIETS, parseAllergen, type Allergen } from "@twiggy/core/policy";
 import { MAX_PAISE } from "@twiggy/core/pricing";
-import { approveConfirmation, createEvaluator, findCity, listCities, type Db } from "@twiggy/db";
+import { approveConfirmation, createEvaluator, findCity, listCities, openCuisines, type Db } from "@twiggy/db";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { ApiError } from "./errors.ts";
@@ -50,6 +50,12 @@ export function registerRoutes(app: FastifyInstance, options: { db: Db; contextF
   serve("GET", "/api/orders/latest", "track_order", () => ({}));
   serve("GET", "/api/orders/:id", "track_order", (r) => ({ order_id: params(r).id }));
   serve("POST", "/api/orders/:id/cancel", "cancel_order", (r) => ({ order_id: params(r).id }));
+
+  /** For the web page's cuisine buttons. Not a tool: an assistant can search instead. */
+  app.get("/api/cuisines", async (request) => {
+    const { account } = await contextFor(request.headers.authorization);
+    return { cuisines: await openCuisines(db, account) };
+  });
 
   /** The user's own click. Deliberately not a tool, so the chat agent cannot approve its own orders. */
   app.post("/api/confirmations/:id/approve", async (request) => {

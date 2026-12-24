@@ -56,10 +56,22 @@ describe("POST /api/eval/token", () => {
   });
 
   it.each([
-    [{ diet: "vegan" }, "invalid_request"], [{ budget: -1 }, "invalid_request"], [{ budget: "500" }, "invalid_request"], [{ budget: undefined }, "invalid_request"],
+    [{ diet: "vegan" }, "invalid_request"], [{ budget: -1 }, "invalid_request"], [{ budget: "500" }, "invalid_request"], [{ budget: 0 }, "invalid_request"],
     [{ allergens: "peanut" }, "invalid_request"], [{ allergens: ["sesame"] }, "unknown_allergen"], [{ city: "Paris" }, "unknown_city"],
   ])("refuses %j", async (over, code) => {
     expect(refusal(await call("POST", "/api/eval/token", undefined, profile(over)))).toEqual([400, code]);
+  });
+
+  it("accepts a profile without a budget, which can order but still needs every approval", async () => {
+    for (const budget of [undefined, null]) {
+      const token = await newUser({ budget });
+      await add(token, "D0004");
+      expect((await call("GET", "/api/cart", token)).body.budget).toBeNull();
+      expect(refusal(await preview(token, { max_total: 99 }))).toEqual([409, "over_budget"]);
+      const { confirmation_id } = (await preview(token, budget === null ? { max_total: 100 } : {})).body;
+      expect(refusal(await order(token, confirmation_id))[1]).toBe("not_approved");
+      expect((await place(token, confirmation_id)).body).toMatchObject({ status: "PLACED", total: 100 });
+    }
   });
 
   it("ignores attempts to choose the account type or pricing", async () => {

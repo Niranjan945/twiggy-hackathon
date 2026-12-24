@@ -10,7 +10,8 @@ const evaluatorInput = z.object({
   diet: z.enum(DIETS),
   allergens: z.array(z.string().max(40)).max(20).default([]),
   city: z.string().min(1).max(60),
-  budget: z.number().min(0.01).max(MAX_PAISE / 100),
+  // 39 of the 40 sample profiles have no budget.
+  budget: z.number().min(0.01).max(MAX_PAISE / 100).nullish(),
 });
 
 /** Query strings are text, so turn numbers back into numbers. The operation still validates them. */
@@ -34,7 +35,7 @@ export function registerRoutes(app: FastifyInstance, options: { db: Db; contextF
     }
     const city = await findCity(db, input.city);
     if (!city) throw new ApiError(400, "unknown_city", "We have no restaurants in this city.", { cities: await listCities(db) });
-    return { token: await createEvaluator(db, { diet: input.diet, allergens: [...allergens], city, budgetPaise: toPaise(input.budget) }) };
+    return { token: await createEvaluator(db, { diet: input.diet, allergens: [...allergens], city, budgetPaise: input.budget == null ? null : toPaise(input.budget) }) };
   });
 
   const serve = (method: "GET" | "POST", url: string, name: OperationName, input: (request: FastifyRequest) => unknown) =>

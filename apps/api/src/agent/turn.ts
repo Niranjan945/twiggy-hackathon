@@ -1,11 +1,12 @@
 import { randomUUID } from "node:crypto";
 import {
-  finishExecution, hardBudget, loadMessages, openConversation, saveMessages, startExecution, type Account,
+  finishExecution, foodWords, hardBudget, loadMessages, openConversation, saveMessages, startExecution, type Account,
 } from "@twiggy/db";
 import type { ModelMessage, ToolResultPart } from "ai";
 import { ApiError, errorBody, toApiError } from "../errors.ts";
 import { operations, type Context, type OperationName } from "../operations.ts";
 import type { Candidate } from "./models.ts";
+import { describeWish, readPlainWish } from "./plain.ts";
 import { AgentUnavailable, modelStep, type ErrorClass, type SpendingCaps } from "./step.ts";
 
 const MAX_STEPS = 8;
@@ -85,9 +86,26 @@ export async function runTurn(input: {
     await save({ role: "assistant", content: text });
     emit({ type: "text", text });
   };
+  /** No model, but a simple wish: search by words, say so, and touch nothing else. */
+  const searchWithoutModel = async (reason: string): Promise<boolean> => {
+    try {
+      const wish = readPlainWish(input.text, await foodWords(db));
+      if (!wish) return false;
+      const result = json(await operations.search_restaurants.run(context, wish));
+      const tool = { type: "tool", id: "plain", name: "search_restaurants" } as const;
+      emit({ ...tool, status: "running" });
+      emit({ ...tool, status: "succeeded", result });
+      await say(`${reason} So I searched by words only, for: ${describeWish(wish)}. Please check that this is what you meant. Your cart and orders are unchanged.`);
+      return true;
+    } catch (error) {
+      input.onError(error);
+      return false;
+    }
+  };
   const signal = AbortSignal.any([input.signal, AbortSignal.timeout(TURN_TIMEOUT_MS)]);
   const skip = new Set<string>();
   let changed = false;
+  let answered = false;
   let repairs = 0;
   try {
     for (let step = 1; step <= MAX_STEPS; step++) {
@@ -95,6 +113,7 @@ export async function runTurn(input: {
         db, userId: account.userId, candidates, caps, instructions: instructionsFor(account), messages, skip, signal, onProblem,
         textOnly: step === MAX_STEPS || repairs > MAX_REPAIRS,
       });
+      answered = true;
       if (answer.toolCalls.length === 0) return await say(answer.text.trim() || "Sorry, I have no answer to that. Could you say it another way?");
 
       const results: ToolResultPart[] = [];
@@ -124,6 +143,7 @@ export async function runTurn(input: {
     if (!(error instanceof AgentUnavailable) && !signal.aborted) input.onError(error);
     const reason = error instanceof AgentUnavailable && error.reason === "spending_cap"
       ? "Genie has reached its usage limit for now." : "I could not reach the assistant service.";
+    if (error instanceof AgentUnavailable && !answered && await searchWithoutModel(reason)) return;
     // Honest about what did happen: earlier steps of this turn may have changed the cart.
     await say(`${reason} ${changed ? "Your last changes were saved, so please check your cart." : "Your cart and orders are unchanged."}`);
   } finally {

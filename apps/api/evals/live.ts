@@ -27,7 +27,7 @@ let passed = 0;
 const times: number[] = [];
 for (const intent of chosen) {
   const token = await createEvaluator(test.db, {
-    diet: intent.profile.diet as never, allergens: intent.profile.allergens as never, city: intent.profile.city, budgetPaise: (intent.profile.budget ?? 5_000) * 100,
+    diet: intent.profile.diet as never, allergens: intent.profile.allergens as never, city: intent.profile.city, budgetPaise: intent.profile.budget === undefined ? null : intent.profile.budget * 100,
   });
   const account = (await authenticate(test.db, token))!;
   const events: TurnEvent[] = [];

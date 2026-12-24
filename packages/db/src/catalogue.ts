@@ -29,10 +29,23 @@ export type Search = {
   limit?: number;
 };
 
+/** Other names for a cuisine, by one of its words. */
+const ALSO: Record<string, string> = { sweet: "dessert", chaat: "street" };
+
 const words = (text: string) => text.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean).map((w) => (w.length > 3 ? w.replace(/s$/, "") : w));
 
 /** Words that name no dish, cuisine or restaurant. Diet, spice and price have their own rules, so searching for them would find nothing. */
 const FILLER = new Set(words("a an the some something for with and of or me i want order get food dish meal lunch dinner breakfast snack nice good spicy mild light vegetarian jain please"));
+
+/** The words of a request that can be searched for. */
+export const searchWords = (text: string) => words(text).filter((word) => !FILLER.has(word));
+
+/** Every word that names a dish or cuisine, in any city. */
+export async function foodWords(db: Db): Promise<Set<string>> {
+  const { restaurant: r, dish: d } = schema;
+  const [dishes, cuisines] = await Promise.all([db.selectDistinct({ text: d.name }).from(d), db.selectDistinct({ text: r.cuisine }).from(r)]);
+  return new Set([...Object.keys(ALSO), ...[...dishes, ...cuisines].flatMap((row) => words(row.text))]);
+}
 
 /**
  * Open restaurants in the user's city with dishes they can have. A city has
@@ -42,7 +55,7 @@ const FILLER = new Set(words("a an the some something for with and of or me i wa
  */
 export async function searchRestaurants(db: Db, account: Account, search: Search) {
   const { restaurant: r, dish: d } = schema;
-  const place = await deliveryPlace(db, account);
+  const [place, food] = await Promise.all([deliveryPlace(db, account), foodWords(db)]);
   const rows = await db.select({
     restaurantId: r.id, restaurant: r.name, cuisine: r.cuisine, restaurantRating: r.rating, lat: r.lat, lng: r.lng, isOpen: r.isOpen,
     dishId: d.id, name: d.name, vegType: d.vegType, jainFriendly: d.jainFriendly, spiceLevel: d.spiceLevel,
@@ -56,10 +69,13 @@ export async function searchRestaurants(db: Db, account: Account, search: Search
       && row.spiceLevel >= (search.minSpice ?? 0) && row.spiceLevel <= (search.maxSpice ?? 5)
       && row.deliveryMinutes <= (search.maxDeliveryMinutes ?? Infinity));
 
-  const wanted = words(search.query ?? "").filter((word) => !FILLER.has(word));
+  const wanted = searchWords(search.query ?? "");
   const found = allowed.map((row) => {
-    const text = new Set(words(`${row.name} ${row.cuisine} ${row.restaurant}`));
-    return { row, matches: wanted.filter((w) => text.has(w)).length };
+    const dishText = new Set(words(`${row.name} ${row.cuisine}`));
+    const seller = new Set(words(row.restaurant));
+    // "Biryani Express" may sell only desserts. Its name counts when the user names it, not when they want biryani.
+    const named = wanted.some((w) => seller.has(w) && !food.has(w));
+    return { row, matches: wanted.filter((w) => dishText.has(w) || dishText.has(ALSO[w] ?? w) || (named && seller.has(w))).length };
   });
   const exact = found.filter((f) => f.matches === wanted.length);
   const open = exact.filter((f) => f.row.isOpen);

@@ -6,6 +6,7 @@ import { MockLanguageModelV4 } from "ai/test";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { buildApp } from "../app.ts";
 import { candidatesFromEnv, type Candidate } from "./models.ts";
+import { readPlainWish } from "./plain.ts";
 import { classify, DEFAULT_CAPS, type SpendingCaps } from "./step.ts";
 
 type Json = Record<string, any>;
@@ -141,6 +142,26 @@ it("never repeats a login failure, and is honest when nobody can answer", async 
   const later = start([actor("main", [[{ tool: "add_to_cart", args: { dish_id: "D0004" } }], apiError(401)]).candidate]);
   expect((await later.chat(await later.signIn(), "add dal")).text).toContain("check your cart");
   expect((await start([]).chat(await app.signIn(), "hello")).text).toContain("could not reach");
+});
+
+it("searches by plain words when no model can answer, says so, and changes nothing", async () => {
+  const app = start([]);
+  const token = await app.signIn();
+  const { text, tools } = await app.chat(token, "order a paneer biryani under ₹150");
+  expect(tools).toMatchObject([{ name: "search_restaurants", status: "succeeded", result: { exact_match: true, restaurants: [{ dishes: [{ dish_id: "D0007" }] }] } }]);
+  expect(text).toContain("could not reach the assistant service. So I searched by words only, for: paneer biryani, up to ₹150 a dish.");
+  expect((await app.request("GET", "/api/cart", token)).json().items).toEqual([]);
+  // Word matching cannot be trusted with an allergy, so it does not try.
+  for (const message of ["paneer biryani, no peanuts", "biryani, I am allergic to soy", "cancel my biryani"]) expect((await app.chat(token, message)).tools).toEqual([]);
+});
+
+it("reads only simple wishes without a model", () => {
+  const food = new Set(["biryani", "chicken", "dessert"]);
+  const read = (text: string) => readPlainWish(text, food);
+  expect(read("Chicken biryanis for two")).toEqual({ query: "chicken biryani" });
+  expect(read("something spicy under 300 within 30 minutes")).toEqual({ max_price: 300, min_spice: 3, max_delivery_minutes: 30 });
+  expect(read("Something mild, not spicy at all")).toEqual({ max_spice: 2 });
+  for (const text of ["hello", "make it two", "a light Jain lunch", "gluten-free dessert", "I can't have dairy, biryani", "dessert without egg", "nut allergy, dessert"]) expect(read(text)).toBeNull();
 });
 
 it("refuses invented tools and bad input, and stops a model that never finishes", async () => {

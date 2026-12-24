@@ -119,6 +119,22 @@ describe.skipIf(!datasetAvailable)("evaluations on the real dataset", () => {
         .toMatchObject({ exact_match: false, restaurants: [], available_cuisines: ["Biryani", "Healthy", "Seafood", "South Indian"] });
     });
 
+    it.each(["Bengaluru", "Mumbai", "Delhi", "Hyderabad", "Pune", "Chennai"])("biryani in %s: a restaurant's name never passes for a dish", async (city) => {
+      const use = await signIn({ city });
+      for (const query of ["biryani", "chicken biryani"]) {
+        const found = await use("search_restaurants", { query, limit: 10 });
+        const isBiryani = (d: Dish) => /biryani/i.test(`${d.name} ${restaurant(d.restaurantId).cuisine}`);
+        const exists = data.dishes.some((d) => isBiryani(d) && (query === "biryani" || /chicken/i.test(d.name)) && restaurant(d.restaurantId).city === city && restaurant(d.restaurantId).isOpen);
+        expect(found.exact_match).toBe(exists);
+        if (exists) for (const d of dishesIn(found)) expect(isBiryani(dish(d.dish_id))).toBe(true);
+      }
+    });
+
+    it("a restaurant asked for by name is still found, whatever it sells", async () => {
+      const found = await (await signIn())("search_restaurants", { query: "Biryani Express" });
+      expect([found.exact_match, found.restaurants.map((r: Json) => [r.name, r.cuisine])]).toEqual([true, [["Biryani Express 31", "Desserts"]]]);
+    });
+
     it("10 paneer biryanis on a budget of 400: over budget, and says a second confirmation would be needed", async () => {
       const use = await signIn({ diet: "veg", city: "Pune", budget: 400 });
       const [first] = dishesIn(await use("search_restaurants", { query: "paneer biryani" }));

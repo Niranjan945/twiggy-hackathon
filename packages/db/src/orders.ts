@@ -126,8 +126,8 @@ export async function placeOrder(db: Db, input: { userId: string; confirmationId
 
     const [account] = await tx.select().from(profile).where(eq(profile.userId, userId)).for("share");
     if (account?.pricingMode !== approved.pricingMode) throw new OrderingError("account_changed");
-    if (account.accountKind === "evaluator"
-      && (approved.hardBudgetPaise === null || approved.hardBudgetPaise !== account.defaultBudgetPaise)) {
+    // Without a saved budget (TD-46) there is only the limit stated for this order, which the database checks.
+    if (account.accountKind === "evaluator" && account.defaultBudgetPaise !== null && approved.hardBudgetPaise !== account.defaultBudgetPaise) {
       throw new OrderingError("account_changed");
     }
 

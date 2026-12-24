@@ -2,6 +2,15 @@
 
 Each entry: decision, status, reason, consequences. Status is one of **Accepted**, **Proposed (needs PoC)** or **Superseded**. Newest first.
 
+## TD-47 — Without a model, Genie searches by words
+**Status:** Accepted. **Date:** 24 Dec 2026.
+When no AI provider can answer the first step, a simple wish ("biryani under 300") runs `search_restaurants` directly. The reply says that the AI is missing and lists what was searched for. It never changes a cart or order, and it does not try when the message mentions an allergy, a diet, a refusal or an order: missing "no peanuts" would be worse than no answer.
+
+## TD-46 — A budget is optional, and food words must match food
+**Status:** Accepted. **Date:** 24 Dec 2026. The first part amends TD-25 and should be checked against the official brief.
+- `/api/eval/token` accepts a profile without a budget, because 39 of the 40 sample profiles have none. There is then no saved ceiling; `max_total`, the approval and the ₹2,000 rule still apply. A budget that is given stays a hard ceiling. Risk: a misspelled `budget` field is not noticed; the cart then shows no budget.
+- In a search, a word that names a dish or cuisine must match the dish or its cuisine. Restaurant names count only when the request has a word that is not food ("Biryani Express"). Before, "biryani" in Bengaluru returned a dessert shop as an exact match.
+
 ## TD-45 — The app only reads the catalogue
 **Status:** Accepted. **Date:** 23 Dec 2026.
 PostgreSQL allows a row lock only with UPDATE on the table, so the app's login had `UPDATE (id)` on `restaurant` and `dish`. Now `lock_catalogue_for_cart` takes the same locks as the owner. It changes nothing and locks only what is in one cart. Dropping the lock was rejected: a price could then change between the check and the order.

@@ -44,9 +44,9 @@ export async function issueToken(db: Db, userId: string): Promise<string> {
   return token;
 }
 
-/** A fresh user on dataset prices, whose budget is a hard ceiling (TD-23, TD-25). */
+/** A fresh user on dataset prices. A budget, if given, is a hard ceiling (TD-23, TD-25, TD-46). */
 export async function createEvaluator(db: Db, input: {
-  diet: Diet; allergens: Allergen[]; city: string; budgetPaise: number;
+  diet: Diet; allergens: Allergen[]; city: string; budgetPaise: number | null;
 }): Promise<string> {
   return db.transaction(async (tx) => {
     const id = randomUUID();

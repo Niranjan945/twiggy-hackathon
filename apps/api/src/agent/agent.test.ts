@@ -1,5 +1,6 @@
 // The agent with a scripted stand-in for the model. This proves what our code allows, not how well a real model behaves.
-import { listExecutions, recordUsage, schema, type Db } from "@twiggy/db";
+import { randomUUID } from "node:crypto";
+import { authenticate, listExecutions, loadMessages, openConversation, recordUsage, saveMessages, schema, type Db } from "@twiggy/db";
 import { createTestDb, INJECTION } from "@twiggy/db/testing";
 import { APICallError } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
@@ -121,6 +122,15 @@ it("answers one message at a time per conversation", async () => {
   const both = await Promise.all([send(), send()]);
   expect(both.map((r) => r.status).sort()).toEqual([200, 409]);
   expect(model.calls()).toBe(2);
+});
+
+it("saves only the first of two turns that write at the same place", async () => {
+  const token = await start([]).signIn();
+  const { userId } = (await authenticate(db, token))!;
+  const conversationId = (await openConversation(db, userId))!;
+  const save = (content: string) => saveMessages(db, { conversationId, turnId: randomUUID(), position: 0, messages: [{ role: "user", content }] });
+  expect([await save("first"), await save("second")]).toEqual([true, false]);
+  expect((await loadMessages(db, conversationId, 10)).map((m) => m.message.content)).toEqual(["first"]);
 });
 
 it("moves to the fallback without repeating what already ran", async () => {

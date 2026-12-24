@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, sql, TransactionRollbackError } from "drizzle-orm";
 import type { Db } from "./dataset.ts";
 import * as schema from "./schema.ts";
 
@@ -30,7 +30,7 @@ export async function saveMessages(db: Db, input: { conversationId: string; turn
     if (rows.length !== messages.length) tx.rollback();
     return true;
   }).catch((error: unknown) => {
-    if (error instanceof Error && error.name === "TransactionRollbackError") return false;
+    if (error instanceof TransactionRollbackError) return false;
     throw error;
   });
   return saved;

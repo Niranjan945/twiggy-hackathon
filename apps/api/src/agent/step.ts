@@ -12,6 +12,13 @@ export const DEFAULT_CAPS: SpendingCaps = { total: 80_000_000, today: 2_500_000,
 
 export type ErrorClass = "rate_limited" | "unavailable" | "timeout" | "auth" | "invalid_config" | "too_large" | "unknown";
 
+/** One request to a provider, for the logs. Holds nothing that the user or the model wrote. */
+export type ModelCall = {
+  provider: string; model: string; latencyMs: number; inputTokens?: number; outputTokens?: number;
+  /** Absent when the call succeeded. "aborted": the person left, or the turn ran out of time. */
+  errorClass?: ErrorClass | "aborted";
+};
+
 /** The agent cannot answer now. Carts and orders are untouched. */
 export class AgentUnavailable extends Error {
   readonly reason: "spending_cap" | "providers_failed" | "not_configured";
@@ -46,7 +53,7 @@ export async function modelStep(options: {
   db: Db; userId: string; candidates: Candidate[]; caps: SpendingCaps; instructions: string; messages: ModelMessage[];
   /** Providers with a login or settings problem, skipped for the rest of the turn. */
   skip: Set<string>;
-  textOnly: boolean; signal: AbortSignal; onProblem: (provider: string, errorClass: ErrorClass) => void;
+  textOnly: boolean; signal: AbortSignal; onModelCall: (call: ModelCall) => void;
 }) {
   const { db, userId, candidates, caps, skip, signal } = options;
   if (candidates.length === 0) throw new AgentUnavailable("not_configured");
@@ -66,16 +73,19 @@ export async function modelStep(options: {
           abortSignal: AbortSignal.any([signal, AbortSignal.timeout(STEP_TIMEOUT_MS)]),
         });
         const { inputTokens = 0, outputTokens = 0 } = result.usage;
+        const latencyMs = Math.round(performance.now() - started);
         await recordUsage(db, {
-          ...usage, inputTokens, outputTokens, latencyMs: Math.round(performance.now() - started),
+          ...usage, inputTokens, outputTokens, latencyMs,
           costMicroUsd: Math.ceil(inputTokens * candidate.inputPrice + outputTokens * candidate.outputPrice),
         });
+        options.onModelCall({ provider: usage.provider, model: usage.model, latencyMs, inputTokens, outputTokens });
         return { text: result.text, toolCalls: result.toolCalls, provider: candidate.provider };
       } catch (error) {
-        signal.throwIfAborted();
+        const latencyMs = Math.round(performance.now() - started);
         const errorClass = classify(error);
-        options.onProblem(candidate.provider, errorClass);
-        await recordUsage(db, { ...usage, costMicroUsd: 0, latencyMs: Math.round(performance.now() - started), errorClass });
+        options.onModelCall({ provider: usage.provider, model: usage.model, latencyMs, errorClass: signal.aborted ? "aborted" : errorClass });
+        signal.throwIfAborted();
+        await recordUsage(db, { ...usage, costMicroUsd: 0, latencyMs, errorClass });
         if (errorClass === "auth" || errorClass === "invalid_config") skip.add(candidate.provider);
         if (errorClass !== "rate_limited" && errorClass !== "unavailable") break;
         const asked = APICallError.isInstance(error) ? Number(error.responseHeaders?.["retry-after"]) * 1_000 : NaN;

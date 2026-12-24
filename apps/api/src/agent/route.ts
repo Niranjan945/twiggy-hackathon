@@ -1,18 +1,40 @@
-import type { FastifyInstance } from "fastify";
+import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { errorBody, toApiError } from "../errors.ts";
 import { logFailure } from "../mcp.ts";
 import type { Context } from "../operations.ts";
 import type { Candidate } from "./models.ts";
 import type { SpendingCaps } from "./step.ts";
-import { runTurn } from "./turn.ts";
+import { PROMPT_VERSION, runTurn } from "./turn.ts";
 
 const chatInput = z.object({ conversation_id: z.uuid().optional(), message: z.string().trim().min(1).max(1_000) });
 
+/** Applies twice: to each address, and to each account. */
+const PER_MINUTE = { max: 20, timeWindow: "1 minute" };
+
 /** One user message in, a stream of events out (server-sent events). */
-export function registerChat(app: FastifyInstance, options: { contextFor: (authorization: string | undefined) => Promise<Context>; candidates: Candidate[]; caps: SpendingCaps }) {
-  app.post("/api/chat", { config: { rateLimit: { max: 20, timeWindow: "1 minute" } } }, async (request, reply) => {
+export function registerChat(app: FastifyInstance, options: { contextFor: (authorization: string | undefined) => Promise<Context>; candidates: Candidate[]; caps: SpendingCaps; commit: string }) {
+  // The route's own limit counts addresses, before anyone is known. This one counts the account that the token
+  // belongs to. The plugin's hook runs only once per request, so a second hook would be skipped without a word.
+  const accounts = new WeakMap<FastifyRequest, string>();
+  const countForAccount = app.createRateLimit({
+    ...PER_MINUTE,
+    keyGenerator: (request) => {
+      const account = accounts.get(request);
+      if (!account) throw new Error("the account must be known before its messages are counted");
+      return account;
+    },
+  });
+
+  app.post("/api/chat", { config: { rateLimit: PER_MINUTE } }, async (request, reply) => {
     const context = await options.contextFor(request.headers.authorization);
+    accounts.set(request, context.account.userId);
+    const used = await countForAccount(request);
+    if (!used.isAllowed && used.isExceeded) {
+      reply.headers({ "x-ratelimit-limit": used.max, "x-ratelimit-remaining": 0, "x-ratelimit-reset": used.ttlInSeconds, "retry-after": used.ttlInSeconds });
+      // The error handler words this like every other 429.
+      throw Object.assign(new Error("too many messages from one account"), { statusCode: 429 });
+    }
     const input = chatInput.parse(request.body);
     const left = new AbortController();
     reply.raw.on("close", () => left.abort());
@@ -26,7 +48,11 @@ export function registerChat(app: FastifyInstance, options: { contextFor: (autho
     try {
       await runTurn({
         context, conversationId: input.conversation_id, text: input.message, candidates: options.candidates, caps: options.caps, signal: left.signal, emit: send,
-        onProblem: (provider, errorClass) => request.log.warn({ provider, errorClass }, "model call failed"),
+        onModelCall: (call) => {
+          const details = { ...call, promptVersion: PROMPT_VERSION, commit: options.commit };
+          if (call.errorClass) request.log.warn(details, "model call failed");
+          else request.log.info(details, "model call");
+        },
         onError: (error) => logFailure(request.log, error),
       });
     } catch (error) {

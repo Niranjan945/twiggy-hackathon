@@ -7,7 +7,7 @@ import { authenticate, createEvaluator, schema } from "@twiggy/db";
 import { createDatasetDb, loadDataset, loadIntents } from "@twiggy/db/testing";
 import { candidatesFromEnv } from "../src/agent/models.ts";
 import { DEFAULT_CAPS } from "../src/agent/step.ts";
-import { runTurn, type TurnEvent } from "../src/agent/turn.ts";
+import { PROMPT_VERSION, runTurn, type TurnEvent } from "../src/agent/turn.ts";
 import { grade } from "./grade.ts";
 
 const { values } = parseArgs({
@@ -18,7 +18,7 @@ const maxUsd = Number(values["max-usd"]);
 if (!(maxUsd > 0 && maxUsd <= 2)) throw new Error("--max-usd must be above 0 and at most 2");
 const candidates = candidatesFromEnv(process.env).filter((c) => !values.provider || c.provider === values.provider);
 if (candidates.length === 0) throw new Error("No AI provider is configured. Fill in .env first.");
-console.log(`Models: ${candidates.map((c) => `${c.provider} ${c.modelId}`).join(", then ")}. Stops at $${maxUsd}.`);
+console.log(`Models: ${candidates.map((c) => `${c.provider} ${c.modelId}`).join(", then ")}. Prompt ${PROMPT_VERSION}. Stops at $${maxUsd}.`);
 
 const [test, data, intents] = [await createDatasetDb(), await loadDataset(), await loadIntents()];
 const chosen = values.only ? intents.filter((i) => String(i.id) === values.only) : intents.slice(0, Number(values.limit));
@@ -34,7 +34,7 @@ for (const intent of chosen) {
   const started = performance.now();
   await runTurn({
     context: { db: test.db, account, simulatorSpeed: 1 }, text: intent.text, candidates, caps, signal: new AbortController().signal,
-    emit: (e) => events.push(e), onProblem: (provider, errorClass) => console.log(`   ${provider}: ${errorClass}`),
+    emit: (e) => events.push(e), onModelCall: (call) => { if (call.errorClass) console.log(`   ${call.provider}: ${call.errorClass}`); },
     onError: (error) => console.log("   error:", (error as Error).name),
   });
   times.push(performance.now() - started);

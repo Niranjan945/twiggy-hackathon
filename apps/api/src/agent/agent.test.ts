@@ -1,14 +1,17 @@
 // The agent with a scripted stand-in for the model. This proves what our code allows, not how well a real model behaves.
-import { randomUUID } from "node:crypto";
-import { authenticate, listExecutions, loadMessages, openConversation, recordUsage, saveMessages, schema, type Db } from "@twiggy/db";
+import { createHash, randomUUID } from "node:crypto";
+import { authenticate, createEvaluator, listExecutions, loadMessages, openConversation, recordUsage, saveMessages, schema, type Db } from "@twiggy/db";
 import { createTestDb, INJECTION } from "@twiggy/db/testing";
 import { APICallError } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
-import { afterAll, beforeAll, expect, it } from "vitest";
+import { afterAll, beforeAll, expect, it, vi } from "vitest";
+import { z } from "zod";
 import { buildApp } from "../app.ts";
 import { candidatesFromEnv, type Candidate } from "./models.ts";
 import { readPlainWish } from "./plain.ts";
-import { classify, DEFAULT_CAPS, type SpendingCaps } from "./step.ts";
+import { operations } from "../operations.ts";
+import { classify, DEFAULT_CAPS, modelStep, type ModelCall, type SpendingCaps } from "./step.ts";
+import { instructionsFor, PROMPT_VERSION } from "./turn.ts";
 
 type Json = Record<string, any>;
 type Reply = string | { tool: string; args: Json | string }[] | Error;
@@ -216,4 +219,116 @@ it("classifies provider errors and only offers providers with settings", () => {
   expect(candidatesFromEnv({ AWS_REGION: "ap-south-1", GROQ_API_KEY: " " })).toEqual([]);
   expect(candidatesFromEnv({ AWS_PROFILE: "p", GROQ_API_KEY: "k" }).map((c) => [c.provider, c.modelId]))
     .toEqual([["bedrock", "global.amazon.nova-2-lite-v1:0"], ["groq", "openai/gpt-oss-120b"]]);
+});
+
+/** Twenty messages a minute, each from the given address. An empty one is counted but costs no model call. */
+function sender(app: ReturnType<typeof buildApp>) {
+  return async (token: string | undefined, remoteAddress: string, message = "", extra = {}) => {
+    const res = await app.inject({ method: "POST", url: "/api/chat", remoteAddress, payload: { message, ...extra }, headers: token ? { authorization: `Bearer ${token}` } : {} });
+    return { status: res.statusCode, headers: res.headers, body: res.body };
+  };
+}
+const tokenFor = () => createEvaluator(db, { diet: "veg", allergens: [], city: "Pune", budgetPaise: null });
+const TOO_MANY = JSON.stringify({ error: { code: "too_many_requests", message: "Too many requests. Wait a moment and try again." } });
+
+it("limits an account's messages wherever they come from, and allows them again after the wait", async () => {
+  const model = actor("main", ["Hi"]);
+  const app = buildApp({ db, candidates: [model.candidate] });
+  const send = sender(app);
+  const [token, other] = [await tokenFor(), await tokenFor()];
+  // A new address every time, and a different claimed identity: neither changes whose message it is.
+  for (let i = 1; i <= 20; i++) expect((await send(token, `10.0.0.${i}`, "", { user_id: randomUUID() })).status).toBe(400);
+  const refused = await send(token, "10.0.0.21", "hello", { user_id: randomUUID() });
+  expect([refused.status, refused.body, model.calls()]).toEqual([429, TOO_MANY, 0]);
+  const wait = Number(refused.headers["retry-after"]);
+  expect(wait).toBeGreaterThan(0);
+  expect(wait).toBeLessThanOrEqual(60);
+  expect(refused.headers).toMatchObject({ "x-ratelimit-limit": "20", "x-ratelimit-remaining": "0", "x-ratelimit-reset": String(wait) });
+  expect((await send(other, "10.0.0.21", "hello")).status).toBe(200);
+
+  const later = Date.now() + wait * 1_000;
+  const clock = vi.spyOn(Date, "now").mockImplementation(() => later);
+  try { expect((await send(token, "10.0.0.21", "hello")).status).toBe(200); } finally { clock.mockRestore(); }
+  await app.close();
+});
+
+it("still limits an address, whoever is signed in, without using up the account's own messages", async () => {
+  const app = buildApp({ db });
+  const send = sender(app);
+  for (let i = 1; i <= 20; i++) expect((await send(await tokenFor(), "10.0.0.1")).status).toBe(400);
+  const token = await tokenFor();
+  for (let i = 1; i <= 5; i++) {
+    const refused = await send(token, "10.0.0.1");
+    expect([refused.status, refused.body, Number(refused.headers["retry-after"]) > 0]).toEqual([429, TOO_MANY, true]);
+  }
+  for (let i = 1; i <= 20; i++) expect((await send(token, `10.0.1.${i}`)).status).toBe(400);
+  expect((await send(token, "10.0.1.21")).status).toBe(429);
+  await app.close();
+});
+
+it("counts messages without a valid token against the address only", async () => {
+  const app = buildApp({ db });
+  const send = sender(app);
+  for (let i = 1; i <= 20; i++) {
+    const refused = await send(i % 2 ? undefined : "twg_invented", "10.0.0.1", "hello");
+    expect([refused.status, refused.headers["www-authenticate"]]).toEqual([401, "Bearer"]);
+  }
+  expect((await send(undefined, "10.0.0.1", "hello")).status).toBe(429);
+  // Nobody shares a "no account" counter: strangers elsewhere are refused for their token, not for the number of messages.
+  expect((await send(undefined, "10.0.0.2", "hello")).status).toBe(401);
+  await app.close();
+});
+
+it("a client cannot escape its limit by inventing forwarded addresses", async () => {
+  for (const [trustedProxies, expected] of [[[], 429], [["10.0.0.1"], 401]] as const) {
+    const app = buildApp({ db, trustedProxies: [...trustedProxies] });
+    const send = (i: number) => app.inject({ method: "POST", url: "/api/chat", remoteAddress: "10.0.0.1", payload: { message: "hello" }, headers: { "x-forwarded-for": `203.0.113.${i}` } });
+    for (let i = 1; i <= 20; i++) expect((await send(i)).statusCode).toBe(401);
+    expect((await send(21)).statusCode).toBe(expected);
+    await app.close();
+  }
+});
+
+it("logs each model call with the prompt version and commit, and nothing that anyone wrote", async () => {
+  const lines: string[] = [];
+  const commit = "c".repeat(40);
+  const app = buildApp({
+    db, commit, logger: { stream: { write: (line) => void lines.push(line) } },
+    candidates: [actor("main", [apiError(403)]).candidate, actor("backup", ["Secret answer"]).candidate],
+  });
+  const token = await tokenFor();
+  expect((await sender(app)(token, "10.0.0.1", "secret craving")).body).toContain("Secret answer");
+  await app.close();
+  const calls = lines.map((line) => JSON.parse(line) as Json).filter((line) => /^model call/.test(line.msg));
+  const common = { level: expect.any(Number), time: expect.any(Number), pid: expect.any(Number), hostname: expect.any(String), reqId: expect.any(String), latencyMs: expect.any(Number), promptVersion: PROMPT_VERSION, commit };
+  // Exact, so a new field has to be added here on purpose.
+  expect(calls).toEqual([
+    { ...common, msg: "model call failed", provider: "main", model: "main", errorClass: "auth" },
+    { ...common, msg: "model call", provider: "backup", model: "backup", inputTokens: 1_000, outputTokens: 100 },
+  ]);
+  const { userId } = (await authenticate(db, token))!;
+  for (const secret of ["You are Genie", "craving", "Secret answer", "provider said no", token, userId]) expect(lines.join("")).not.toContain(secret);
+});
+
+it("reports a model call that was cut short", async () => {
+  const left = new AbortController();
+  const calls: ModelCall[] = [];
+  const { userId } = (await authenticate(db, await tokenFor()))!;
+  const model = actor("main", [() => { left.abort(); return apiError(500); }]);
+  await expect(modelStep({
+    db, userId, candidates: [model.candidate], caps: DEFAULT_CAPS, instructions: "x", messages: [{ role: "user", content: "x" }],
+    skip: new Set(), textOnly: false, signal: left.signal, onModelCall: (call) => calls.push(call),
+  })).rejects.toThrow();
+  expect(calls).toEqual([{ provider: "main", model: "main", latencyMs: expect.any(Number), errorClass: "aborted" }]);
+});
+
+it("has a new prompt version whenever the wording that the model reads changes", async () => {
+  const account = (await authenticate(db, await createEvaluator(db, { diet: "veg", allergens: ["peanut"], city: "Pune", budgetPaise: 50_000 })))!;
+  const seen = [
+    ...[account, { ...account, accountKind: "standard" as const, allergens: [] }, { ...account, defaultBudgetPaise: null }].map(instructionsFor),
+    ...Object.entries(operations).map(([name, o]) => [name, o.description, z.toJSONSchema(o.input, { io: "input" })]),
+  ];
+  const fingerprint = createHash("sha256").update(JSON.stringify(seen)).digest("hex").slice(0, 16);
+  // Failed? The instructions or a tool's description or input changed. Give PROMPT_VERSION a new value, then update both here.
+  expect([PROMPT_VERSION, fingerprint]).toEqual(["2026-12-24.1", "af3c034f68d152df"]);
 });

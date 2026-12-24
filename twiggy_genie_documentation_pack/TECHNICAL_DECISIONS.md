@@ -2,6 +2,17 @@
 
 Each entry: decision, status, reason, consequences. Status is one of **Accepted**, **Proposed (needs PoC)** or **Superseded**. Newest first.
 
+## TD-50 — Model calls are logged with a prompt version and the commit
+**Status:** Accepted. **Date:** 24 Dec 2026.
+Every model call writes one log line: provider, model, latency, tokens, error class, `PROMPT_VERSION` and the deployed commit. It holds no prompt, message, token or user ID. A test fails when the instructions or a tool's description or input change without a new version; a change in what a tool *does* must be noticed by its author. Only logs for now, no database column.
+
+## TD-49 — Proxies are named by address, and chat is limited per account too
+**Status:** Accepted; the proxy addresses are open until TD-37 is decided. **Date:** 24 Dec 2026.
+- `TRUSTED_PROXIES` was a number of proxies and never looked at who was connecting, so a client that reached the API directly could invent its address. It is now a list of addresses or ranges, checked at startup, and empty by default.
+- Next.js passes a visitor's own `X-Forwarded-For` on unchanged (measured with `next start` 16.5.3). Trusting our web server is only safe behind a host that overwrites the header. Vercel documents that it does.
+- Chat allows 20 messages a minute per address and, separately, 20 per account. The account comes from the verified token. Both counts are in memory, at most 5,000 entries each, so each running copy of the API counts for itself.
+- Open: the AI spending caps (TD-39) are checked before a call and recorded after it. Simultaneous calls can all pass the check, so the caps are not hard ceilings. Fixing that needs a reservation in one database step.
+
 ## TD-48 — The website is built around the person's rules, with drawn food and no 3D
 **Status:** Accepted. **Date:** 24 Dec 2026. Replaces the 3D dabba, which is kept in Git history (`5892506`).
 - Food is served on a banana leaf, and dishes that break the chosen rules leave it. Ordering shows Genie, the food and the order side by side; phones get three tabs.

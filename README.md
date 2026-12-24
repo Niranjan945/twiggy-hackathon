@@ -56,6 +56,17 @@ pnpm dev:web   # http://localhost:3000
 | `POST /api/chat` | One message to the agent; answers with a stream of events. |
 | `/api/...` | The same operations for the web app; see `apps/api/src/routes.ts`. |
 
+### Before deploying
+
+`TRUSTED_PROXIES` decides whose `X-Forwarded-For` header the API believes. The default is nobody's, which is safe but makes everyone behind one proxy share its limits: 600 requests, 20 chat messages and 60 new test tokens a minute. The hosting is not decided (TD-37), so the right value is not known yet. To find it:
+
+1. Deploy without it. The request logs then show the address that connects to the API, as `remoteAddress`.
+2. Set it only if the host documents that address or range as its own proxies, and clients cannot reach the API from there.
+3. List our web server only if the host in front of it **overwrites** `X-Forwarded-For`. Next.js passes on whatever the visitor sent, so otherwise anyone can invent an address.
+4. Check it: a request with an invented `X-Forwarded-For` must still be logged under the real address.
+
+Every model call is logged with `promptVersion` and `commit`. Change `PROMPT_VERSION` (`apps/api/src/agent/turn.ts`) with the instructions or a tool's behaviour.
+
 Settings for later milestones are listed in `.env.example`. Never commit real values.
 
 ## Database commands

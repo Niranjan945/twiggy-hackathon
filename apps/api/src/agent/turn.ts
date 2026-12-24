@@ -7,7 +7,7 @@ import { ApiError, errorBody, toApiError } from "../errors.ts";
 import { operations, type Context, type OperationName } from "../operations.ts";
 import type { Candidate } from "./models.ts";
 import { describeWish, readPlainWish } from "./plain.ts";
-import { AgentUnavailable, modelStep, type ErrorClass, type SpendingCaps } from "./step.ts";
+import { AgentUnavailable, modelStep, type ModelCall, type SpendingCaps } from "./step.ts";
 
 const MAX_STEPS = 8;
 const MAX_REPAIRS = 2;
@@ -22,7 +22,13 @@ export type TurnEvent =
   | { type: "text"; text: string }
   | { type: "done" };
 
-function instructionsFor(account: Account): string {
+/**
+ * Logged with every model call, so that a change in behaviour can be traced to a change in wording.
+ * Change it whenever the instructions, or what a tool says or does, change. A test fails if the wording changes alone.
+ */
+export const PROMPT_VERSION = "2026-12-24.1";
+
+export function instructionsFor(account: Account): string {
   const budget = account.defaultBudgetPaise === null ? "none saved"
     : `Rs ${account.defaultBudgetPaise / 100} per order (${hardBudget(account) === null ? "a target; tell the user when an order goes over it" : "a hard limit"})`;
   return `You are Genie, a food-ordering assistant for Twiggy. You help one signed-in user find food and order it.
@@ -55,9 +61,9 @@ const json = (value: unknown) => JSON.parse(JSON.stringify(value)) as Record<str
 /** One user message and everything that follows from it. */
 export async function runTurn(input: {
   context: Context; conversationId?: string; text: string; candidates: Candidate[]; caps: SpendingCaps; signal: AbortSignal;
-  emit: (event: TurnEvent) => void; onProblem: (provider: string, errorClass: ErrorClass) => void; onError: (error: unknown) => void;
+  emit: (event: TurnEvent) => void; onModelCall: (call: ModelCall) => void; onError: (error: unknown) => void;
 }): Promise<void> {
-  const { context, candidates, caps, emit, onProblem } = input;
+  const { context, candidates, caps, emit, onModelCall } = input;
   const { db } = context;
   // No tool can approve an order, so the model cannot either: that takes the button (TD-42).
   const { account } = context;
@@ -110,7 +116,7 @@ export async function runTurn(input: {
   try {
     for (let step = 1; step <= MAX_STEPS; step++) {
       const answer = await modelStep({
-        db, userId: account.userId, candidates, caps, instructions: instructionsFor(account), messages, skip, signal, onProblem,
+        db, userId: account.userId, candidates, caps, instructions: instructionsFor(account), messages, skip, signal, onModelCall,
         textOnly: step === MAX_STEPS || repairs > MAX_REPAIRS,
       });
       answered = true;

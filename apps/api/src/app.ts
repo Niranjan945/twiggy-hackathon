@@ -10,23 +10,29 @@ import type { Context } from "./operations.ts";
 import { registerRoutes } from "./routes.ts";
 
 type Options = {
-  logger?: boolean;
+  /** A stream receives the log lines instead of the console, for tests. */
+  logger?: boolean | { stream: { write: (line: string) => void } };
   checkDatabase?: () => Promise<void>;
   /** Without a database, only the health routes exist. */
   db?: Db;
   allowedOrigins?: string[];
-  /** Proxies in front of the server. Without it, everyone behind the host's proxy shares one rate limit. */
-  trustedProxies?: number;
+  /**
+   * Addresses or ranges of the proxies in front of the server (checked in config.ts). X-Forwarded-For is believed
+   * only from these. Without them, everyone behind the host's proxy shares one address, and so one rate limit.
+   */
+  trustedProxies?: string[];
   /** Above 1, orders move through their statuses faster than real time. */
   simulatorSpeed?: number;
   tokensPerMinute?: number;
   /** AI models for the chat, best first. Without any, the chat says it is unavailable and everything else works. */
   candidates?: Candidate[];
   caps?: SpendingCaps;
+  /** The deployed Git commit, for the logs. */
+  commit?: string;
 };
 
-export function buildApp({ logger = false, checkDatabase, db, allowedOrigins = [], trustedProxies = 0, simulatorSpeed = 1, tokensPerMinute = 60, candidates = [], caps = DEFAULT_CAPS }: Options = {}) {
-  const app = Fastify({ logger, trustProxy: (_address: string, hop: number) => hop < trustedProxies, bodyLimit: 64 * 1024 });
+export function buildApp({ logger = false, checkDatabase, db, allowedOrigins = [], trustedProxies = [], simulatorSpeed = 1, tokensPerMinute = 60, candidates = [], caps = DEFAULT_CAPS, commit = "unknown" }: Options = {}) {
+  const app = Fastify({ logger, trustProxy: trustedProxies.length > 0 && trustedProxies, bodyLimit: 64 * 1024 });
 
   app.setErrorHandler((error, request, reply) => {
     const known = toApiError(error);
@@ -64,7 +70,7 @@ export function buildApp({ logger = false, checkDatabase, db, allowedOrigins = [
       await api.register(rateLimit, { global: true, max: 600, timeWindow: "1 minute" });
       registerRoutes(api, { db, contextFor, tokensPerMinute });
       registerMcp(api, { contextFor, allowedOrigins });
-      registerChat(api, { contextFor, candidates, caps });
+      registerChat(api, { contextFor, candidates, caps, commit });
     });
   }
   return app;

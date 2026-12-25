@@ -277,6 +277,94 @@ it("shows the preview itself and orders after a typed yes, but after nothing els
   }
 });
 
+/** What Nova wrote on 25 Dec 2026 when asked for the preview again, without calling the tool. */
+const fromMemory = (total: string) => `Your order is ready to be placed: Items: Jain Dal. Total: ${total} Address: [saved address]. Please say yes or press the Approve button to place the order.`;
+const approved = (prompt: Json[]) => /with confirmation_id ([0-9a-f-]{36})/.exec(JSON.stringify(prompt[0]))?.[1];
+const place = (_: Json, prompt: Json[]) => [{ tool: "place_order", args: { confirmation_id: approved(prompt) ?? /.*"confirmation_id":"([0-9a-f-]{36})"/.exec(JSON.stringify(prompt))![1] } }];
+const states200 = "Jain Dal x 2, total ₹200, to [saved address]. Say yes to order.";
+
+it("gets a genuine preview when the model repeats an old one from memory, and then the yes works", async () => {
+  const model = actor("main", [
+    [{ tool: "add_to_cart", args: { dish_id: "D0004", quantity: 1 } }], [{ tool: "preview_order", args: {} }], "Jain Dal, total ₹100. Say yes to order.",
+    [{ tool: "add_to_cart", args: { dish_id: "D0004", quantity: 2, mode: "set" } }], [{ tool: "preview_order", args: { max_total: 300 } }], states200,
+    fromMemory("₹999"), states200,
+    place, "Your order is placed.",
+  ]);
+  const app = start([model.candidate]);
+  const token = await app.signIn();
+  const { id } = await app.chat(token, "Add the jain dal to my cart, please.");
+  const old = (await app.chat(token, "make it two", id)).tools.at(-1)!;
+  const again = await app.chat(token, "Show me the order preview.", id);
+
+  // A new preview from the server, with the same limit, and nothing of the text from memory.
+  expect(again.tools).toMatchObject([{ name: "preview_order", status: "succeeded", result: { total: 200, items: [{ name: "Jain Dal", quantity: 2 }] } }]);
+  const { confirmation_id, delivery_address } = again.tools[0]!.result;
+  expect(confirmation_id).not.toBe(old.result.confirmation_id);
+  expect(again.text).toBe(`Jain Dal x 2, total ₹200, to ${delivery_address}. Say yes to order.`);
+  expect(JSON.stringify(await loadMessages(db, id, 100))).not.toContain("999");
+  const calls = (await loadMessages(db, id, 100)).flatMap((m) => ((m.message as Json).role === "assistant" && Array.isArray((m.message as Json).content) ? (m.message as Json).content : []));
+  expect(calls.at(-1)).toMatchObject({ type: "tool-call", toolName: "preview_order", input: { max_total: 300 } });
+  // Showing it approves nothing.
+  expect((await latest(app, token)).error.code).toBe("order_not_found");
+
+  const yes = await app.chat(token, "yes", id);
+  expect(yes.tools).toMatchObject([{ name: "place_order", status: "succeeded", result: { total: 200 } }]);
+  const [order] = (await db.select().from(schema.order)).filter((o) => o.id === yes.tools[0]!.result.order_id);
+  expect(order!.confirmationId).toBe(confirmation_id);
+});
+
+it("does not let the model place the order in the turn of the repeated preview", async () => {
+  const model = actor("main", [...eager(1).slice(0, 3), fromMemory("₹100"), place, "Done."]);
+  const app = start([model.candidate]);
+  const token = await app.signIn();
+  const { id } = await app.chat(token, "one jain dal please");
+  const again = await app.chat(token, "show me that preview again", id);
+  expect(again.tools).toMatchObject([{ name: "preview_order", status: "succeeded" }, { name: "place_order", status: "failed", result: { error: { code: "not_approved" } } }]);
+  expect((await latest(app, token)).error.code).toBe("order_not_found");
+});
+
+it("asks with a genuine preview after a yes that could not count, and still needs a new yes", async () => {
+  // A question in between, so the first yes answers no preview.
+  const model = actor("main", [...eager(1).slice(0, 3), "It has lentils.", place, fromMemory("₹100"), "Jain Dal, total ₹100. Say yes to order.", place, "Placed."]);
+  const app = start([model.candidate]);
+  const token = await app.signIn();
+  const { id } = await app.chat(token, "one jain dal please");
+  await app.chat(token, "what is in it?", id);
+  const refused = await app.chat(token, "yes", id);
+  expect(refused.tools).toMatchObject([{ name: "place_order", status: "failed" }, { name: "preview_order", status: "succeeded" }]);
+  expect((await latest(app, token)).error.code).toBe("order_not_found");
+  expect((await app.chat(token, "yes", id)).tools).toMatchObject([{ name: "place_order", status: "succeeded" }]);
+});
+
+it("still asks twice above Rs 2,000 after a repeated preview", async () => {
+  const model = actor("main", [...eager(21).slice(0, 3), fromMemory("₹2,100"), "21 x Jain Dal, total ₹2,100. Say yes to order.", place, "Placed."]);
+  const app = start([model.candidate]);
+  const token = await app.signIn();
+  const { id } = await app.chat(token, "21 jain dal please");
+  await app.chat(token, "show me the preview again", id);
+  const second = await app.chat(token, "yes", id);
+  expect([second.text.startsWith("This order is above ₹2,000, so I ask twice."), second.tools]).toEqual([true, []]);
+  expect((await latest(app, token)).error.code).toBe("order_not_found");
+  expect((await app.chat(token, "yes", id)).tools).toMatchObject([{ name: "place_order", status: "succeeded" }]);
+});
+
+it("tries a repeated preview once when the server refuses it, and leaves finished orders alone", async () => {
+  const model = actor("main", [...eager(1).slice(0, 3), [{ tool: "add_to_cart", args: { dish_id: "D0004", quantity: 0, mode: "set" } }], "Your cart is empty.", fromMemory("₹100"), "Your cart is empty, so there is nothing to preview."]);
+  const app = start([model.candidate]);
+  const token = await app.signIn();
+  const { id } = await app.chat(token, "one jain dal please");
+  await app.chat(token, "remove it", id);
+  const refused = await app.chat(token, "show me the preview again", id);
+  expect(refused.tools).toMatchObject([{ name: "preview_order", status: "failed" }]);
+  expect(refused.text).toBe("Your cart is empty, so there is nothing to preview.");
+
+  const other = start([actor("main", [...eager(1), "That preview is now an order."]).candidate]);
+  const user = await other.signIn();
+  const first = await other.chat(user, "one jain dal please");
+  await other.chat(user, "yes", first.id);
+  expect(await other.chat(user, "show me the preview again", first.id)).toMatchObject({ tools: [], text: "That preview is now an order." });
+});
+
 it("does not take a yes for a preview that was not the last thing said, or in another conversation", async () => {
   const script = eager(1);
   const app = start([actor("main", [...script.slice(0, 3), "It has lentils.", script[3]!, "Done."]).candidate]);
@@ -546,5 +634,5 @@ it("has a new prompt version whenever the wording that the model reads changes",
   ];
   const fingerprint = createHash("sha256").update(JSON.stringify(seen)).digest("hex").slice(0, 16);
   // Failed? The instructions or a tool's description or input changed. Give PROMPT_VERSION a new value, then update both here.
-  expect([PROMPT_VERSION, fingerprint]).toEqual(["2026-12-25.6", "1901a004b993d1ea"]);
+  expect([PROMPT_VERSION, fingerprint]).toEqual(["2026-12-25.7", "199c147010d41095"]);
 });

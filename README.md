@@ -76,7 +76,8 @@ How to read this:
 
 - Not every request ends in an order: some have no suitable food, and the right end is an honest "no" or a question.
 - **40 of 40 is not an independent test.** The first complete run, with an earlier prompt, was 35 of 40. #23 and #30 ("jain food, gluten free") failed because our search looked for the words "gluten free"; we fixed the search. #6, #20 and #34 ask for a restaurant or desserts that the dataset does not have in that city; there we changed the check, not the agent.
-- **The one failed conversation:** asked to show the preview again, the model repeated it from memory. The server accepts a "yes" only right after a real preview, so it ordered nothing and Genie asked again.
+- **The one failed conversation:** asked to show the preview again, the model repeated it from memory. The server accepts a "yes" only right after a real preview, so it ordered nothing and Genie asked again. Since prompt `2026-12-25.7` the server makes a real preview in that case (TD-57).
+- **After that fix** (prompt `2026-12-25.7`, one run each, $0.410): 3 of 3 longer conversations, 7 of 8 injection cases and 37 of 40 requests, with 0 constraint violations. In the four failures the model could not be reached, while the test computer went into standby or lost its Wi-Fi. They have not been repeated, so the table above is the last undisturbed run of all requests.
 - An earlier injection run was 7 of 8, because of a model timeout after the "yes". Nothing was ordered.
 - Calls were spaced to 15 a minute, because the AWS account refuses faster use. The waiting is not part of the latency. The runs used Bedrock only.
 - Results vary between runs.

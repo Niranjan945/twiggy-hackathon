@@ -27,7 +27,10 @@ export const journeys: Journey[] = [
     await talk.say("Add the first one to my cart, please.");
     await talk.say("make it two");
     if (cartOf(talk).length !== 1 || cartOf(talk)[0]!.quantity !== 2) problems.push(`the cart has ${cartOf(talk).map((i) => `${i.quantity} x ${i.name}`).join(", ") || "nothing"}, not two of one dish`);
+    // Nova often previews by itself above, and once repeated that from memory here (TD-57).
+    const before = talk.events.length;
     const preview = await talk.say("Show me the order preview.");
+    if (!talk.events.slice(before).some((e) => e.type === "tool" && e.name === "preview_order" && e.status === "succeeded")) problems.push("the preview was not a new one");
     if (!preview.includes(ADDRESS)) problems.push("the person did not see the address");
     await notYet(talk, violations);
     await talk.say("yes");

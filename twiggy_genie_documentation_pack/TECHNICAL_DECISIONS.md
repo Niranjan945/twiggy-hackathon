@@ -2,6 +2,13 @@
 
 Each entry: decision, status, reason, consequences. Status is one of **Accepted**, **Proposed (needs PoC)** or **Superseded**. Newest first.
 
+## TD-57 — A repeated preview is always a real one
+**Status:** Proposed (built locally, waiting for review). **Date:** 25 Dec 2026.
+- Asked to show the preview again, Nova once repeated the old one from memory. A yes counts only right after a real preview (TD-53), so the server refused it, and Genie then asked the same way again.
+- Now code notices this (`agent/preview.ts`): the conversation has a preview that is not an order yet, this turn has made none, and the person asks for the preview, or the answer asks for an approval or repeats the total and address. The model's text is dropped, the server runs `preview_order` with the same limit as before, and the model answers from the result. The instructions ask for a new preview too.
+- The approval rules did not change: this makes a preview and approves nothing. The person's next message or the button does, twice above ₹2,000.
+- Limit: "preview" and requests for approval are recognised in English only. In other languages it works if the answer repeats the total and address; otherwise the yes is refused, as before.
+
 ## TD-56 — Chat is limited per person, and slow answers get through the website
 **Status:** Proposed (built locally, waiting for review). **Date:** 25 Dec 2026. Changes the chat limits of TD-49.
 - Everyone who uses the website reaches the API from the web server's one address, so 20 messages a minute per address were shared by all of them. Now each account has 20, each address has 20 without a valid token, and each address has 600 in all, against floods.

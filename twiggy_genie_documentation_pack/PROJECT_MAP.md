@@ -49,6 +49,6 @@ flowchart LR
 1. Fixed on 25 December: the official brief was supplied, and the contract follows it (TD-53).
 2. Fixed on 25 December: `place_order` with only a confirmation ID was refused (TD-43).
 3. Fixed on 24 December: `POST /api/eval/token` refused profiles without a budget (TD-46).
-4. No signup or login, nothing deployed, Neon empty.
-5. Only 3 of the 40 sample requests have been tried with a real model.
+4. Nothing deployed, Neon empty. Login has no email check and no password reset (TD-54).
+5. Fixed on 25 December: all 40 sample requests were run with a real model. Results and caveats: README.
 6. The public rules say 26 December, 11:59 PM IST, and solo only.

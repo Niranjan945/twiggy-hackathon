@@ -390,11 +390,14 @@ it("records the cost of every call and stops at each spending cap", async () => 
   const app = start([model.candidate]);
   const token = await app.signIn();
   await app.chat(token, "hello");
-  const row = (await db.select().from(schema.providerUsage)).at(-1)!;
+  // By user: PostgreSQL returns rows in no particular order, so "the last row" can belong to another test.
+  const { userId } = (await authenticate(db, token))!;
+  const [row, ...more] = (await db.select().from(schema.providerUsage)).filter((u) => u.userId === userId);
+  expect(more).toEqual([]);
   // 1,000 × $0.35 + 100 × $2.95 per million tokens.
   expect(row).toMatchObject({ inputTokens: 1_000, outputTokens: 100, costMicroUsd: 645, errorClass: null });
 
-  await recordUsage(db, { userId: row.userId, provider: "x", model: "x", costMicroUsd: DEFAULT_CAPS.userToday, latencyMs: 1 });
+  await recordUsage(db, { userId, provider: "x", model: "x", costMicroUsd: DEFAULT_CAPS.userToday, latencyMs: 1 });
   expect((await app.chat(token, "hello")).text).toContain("usage limit");
   expect((await app.chat(await app.signIn(), "hello")).text).toBe("Hi");
   for (const caps of [{ ...DEFAULT_CAPS, today: 1 }, { ...DEFAULT_CAPS, total: 1 }]) {

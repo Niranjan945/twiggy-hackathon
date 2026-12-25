@@ -1,6 +1,6 @@
 import type { AddressInfo } from "node:net";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
-import { deactivateAccount, schema, type Db } from "@twiggy/db";
+import { authenticate, deactivateAccount, schema, type Db } from "@twiggy/db";
 import { createTestDb } from "@twiggy/db/testing";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { buildApp } from "./app.ts";
@@ -35,7 +35,7 @@ it("signs up a normal account with its profile, and stores neither the password 
   const rows = await test.owner.select().from(schema.account);
   const stored = JSON.stringify([rows, await test.owner.select().from(schema.accessToken)]);
   for (const secret of [PASSWORD, token]) expect(stored).not.toContain(secret);
-  expect(rows.at(-1)!.password).toMatch(/^scrypt\$32768\$8\$3\$/);
+  for (const { password } of rows) expect(password).toMatch(/^scrypt\$32768\$8\$3\$/);
   // The same password never gives the same hash.
   await signUp();
   expect(new Set((await test.owner.select().from(schema.account)).map((r) => r.password)).size).toBe(rows.length + 1);
@@ -82,7 +82,7 @@ it("ends only the session that logs out, and every session of a closed account",
   const forApp = (await call("POST", "/api/auth/token", token, {})).body.token;
   expect((await call("POST", "/api/auth/logout", token, {})).status).toBe(200);
   expect(await Promise.all([token, second, forApp].map(async (t) => (await call("GET", "/api/profile", t)).status))).toEqual([401, 200, 200]);
-  const { userId } = (await test.owner.select().from(schema.account)).at(-1)!;
+  const { userId } = (await authenticate(db, second))!;
   await deactivateAccount(db, userId);
   expect((await call("GET", "/api/profile", second)).status).toBe(401);
   expect((await logIn(email)).status).toBe(401);

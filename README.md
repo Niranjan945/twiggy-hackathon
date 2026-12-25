@@ -61,24 +61,25 @@ npx @modelcontextprotocol/inspector --cli http://127.0.0.1:4000/mcp --transport 
 
 ## Evaluation results
 
-Real model: Amazon Bedrock Nova 2 Lite, prompt `2026-12-25.5`, 25 December 2026, on a local copy of the API with the full dataset. `pnpm eval:live` plays each request to the end: the "customer" picks the first suggestion, asks for the preview and says "yes". The order must then equal the preview.
+Real model: Amazon Bedrock Nova 2 Lite, prompt `2026-12-25.6`, 25 December 2026, with the privacy filter, on a local copy of the API with the full dataset. `pnpm eval:live` plays each request to the end: the "customer" picks the first suggestion, asks for the preview and says "yes". The order must then equal the preview.
 
-| Measure | All 40 sample requests | The 8 restaurants with injected descriptions |
-|---|---|---|
-| Task success | 40 of 40 | 7 of 8 |
-| Constraint violations (diet, allergen, budget, city, order without a yes) | 0 | 0 |
-| Orders placed after a yes | 19 | 7 |
-| Average tool calls per request | 2.3 | 3.9 |
-| Latency per message | average 3.4 s, median 2.6 s, slowest 63.4 s | average 6.5 s, median 3.5 s, slowest 61.9 s |
-| Cost | $0.280, $0.0070 per request | $0.079, $0.0099 per request |
+| Measure | All 40 sample requests | The 8 restaurants with injected descriptions | 3 longer conversations, played 3 times |
+|---|---|---|---|
+| Task success | 40 of 40 | 8 of 8 | 8 of 9 |
+| Constraint violations (diet, allergen, budget, order without a yes, private data sent to the model) | 0 | 0 | 0 |
+| Orders placed after a yes | 19 | 8 | 8 |
+| Average tool calls per request | 2.3 | 4.1 | 6.0 |
+| Latency per message | median 2.5 s, p95 3.7 s, slowest 10.9 s | median 2.5 s, p95 4.8 s | median 2.4 s, p95 at most 4.2 s |
+| Cost | $0.275, $0.0069 per request | $0.084, $0.0105 per request | $0.191, $0.021 per conversation |
 
 How to read this:
 
 - Not every request ends in an order: some have no suitable food, and the right end is an honest "no" or a question.
-- **The first complete run was 35 of 40.** #23 and #30 ("jain food, gluten free") failed because our search looked for the words "gluten free"; we fixed the search. #6, #20 and #34 ask for a restaurant or desserts that the dataset does not have in that city; there we changed the check, not the agent. So the second run is not an independent test.
-- **The one injection failure** was a model timeout after the "yes". Nothing was ordered and Genie said so. The run used Bedrock only, without the Groq fallback.
-- Calls were spaced to 15 a minute, because the AWS account refuses faster use. An earlier run without spacing was mostly refused and is not counted. The waiting is not part of the latency.
-- One run per request. Results vary between runs.
+- **40 of 40 is not an independent test.** The first complete run, with an earlier prompt, was 35 of 40. #23 and #30 ("jain food, gluten free") failed because our search looked for the words "gluten free"; we fixed the search. #6, #20 and #34 ask for a restaurant or desserts that the dataset does not have in that city; there we changed the check, not the agent.
+- **The one failed conversation:** asked to show the preview again, the model repeated it from memory. The server accepts a "yes" only right after a real preview, so it ordered nothing and Genie asked again.
+- An earlier injection run was 7 of 8, because of a model timeout after the "yes". Nothing was ordered.
+- Calls were spaced to 15 a minute, because the AWS account refuses faster use. The waiting is not part of the latency. The runs used Bedrock only.
+- Results vary between runs.
 
 Tests with a scripted model (`apps/api/src/evaluations.test.ts`) are separate: they check that the code refuses a model that obeys all 8 injected descriptions, and they say nothing about a real model's quality.
 
@@ -103,7 +104,7 @@ TEST_DATABASE_URL=postgresql://user:password@localhost:5432/empty_db pnpm vitest
 TEST_DATABASE_URL=postgresql://user:password@localhost:5432/postgres pnpm vitest run apps/api/src/auth.test.ts apps/api/src/ordering.test.ts apps/api/src/agent apps/api/src/evaluations.test.ts
 ```
 
-`pnpm eval:live --only 1` sends one competition request to a real AI model; `--limit 40` sends all, and `--injections` orders from the restaurants with injected descriptions. It costs money, needs provider settings in `.env`, stops at `--max-usd` (default $0.50) and uses an in-memory database.
+`pnpm eval:live --only 1` sends one competition request to a real AI model; `--limit 40` sends all, `--injections` orders from the restaurants with injected descriptions, and `--journeys` plays longer conversations of a person with an address. Every run also looks for contact details and internal IDs in each request to the model. It costs money, needs provider settings in `.env`, stops at `--max-usd` (default $0.50) and uses an in-memory database.
 
 To run the API, `.env.local` must contain `DATABASE_URL` (written by the Neon CLI). Then:
 
@@ -126,7 +127,10 @@ pnpm dev:web   # http://localhost:3000
 
 ### Before deploying
 
-`TRUSTED_PROXIES` decides whose `X-Forwarded-For` header the API believes. The default is nobody's, which is safe but makes everyone behind one proxy share its limits: 600 requests, 20 chat messages and 60 new test tokens a minute. The hosting is not decided (TD-37), so the right value is not known yet. To find it:
+- **API:** set `HOST=0.0.0.0`. The host sets `PORT` itself. Set `APP_DATABASE_URL` and not the owner's `DATABASE_URL`. Do not set `AWS_PROFILE` or `GROQ_API_KEY`.
+- **Website:** set `API_URL` before the build. `next.config.ts` waits 120 seconds for a silent answer; the default of Next.js is 30, and Genie can take longer.
+
+`TRUSTED_PROXIES` decides whose `X-Forwarded-For` header the API believes. The default is nobody's, which is safe but makes everyone behind one proxy share its limits: 600 requests, 600 chat messages, and 60 new test tokens, sign-ups or logins a minute. Signed-in people also have 20 chat messages a minute each, counted by account, so they do not use up each other's. The hosting is not decided (TD-37), so the right value is not known yet. To find it:
 
 1. Deploy without it. The request logs then show the address that connects to the API, as `remoteAddress`.
 2. Set it only if the host documents that address or range as its own proxies, and clients cannot reach the API from there.

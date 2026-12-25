@@ -449,17 +449,17 @@ it("limits an account's messages wherever they come from, and allows them again 
   await app.close();
 });
 
-it("still limits an address, whoever is signed in, without using up the account's own messages", async () => {
+it("counts signed-in people apart, also when all of them arrive from the web server's address", async () => {
   const app = buildApp({ db });
   const send = sender(app);
-  for (let i = 1; i <= 20; i++) expect((await send(await tokenFor(), "10.0.0.1")).status).toBe(400);
-  const token = await tokenFor();
-  for (let i = 1; i <= 5; i++) {
-    const refused = await send(token, "10.0.0.1");
-    expect([refused.status, refused.body, Number(refused.headers["retry-after"]) > 0]).toEqual([429, TOO_MANY, true]);
-  }
-  for (let i = 1; i <= 20; i++) expect((await send(token, `10.0.1.${i}`)).status).toBe(400);
-  expect((await send(token, "10.0.1.21")).status).toBe(429);
+  const [asha, ravi] = [await tokenFor(), await tokenFor()];
+  for (let i = 1; i <= 20; i++) expect((await send(asha, "10.0.0.1")).status).toBe(400);
+  const refused = await send(asha, "10.0.0.1");
+  expect([refused.status, refused.body, Number(refused.headers["retry-after"]) > 0]).toEqual([429, TOO_MANY, true]);
+  // Strangers use up their own counter, and not Ravi's.
+  for (let i = 1; i <= 21; i++) expect((await send("twg_invented", "10.0.0.1")).status).toBe(i <= 20 ? 401 : 429);
+  for (let i = 1; i <= 20; i++) expect((await send(ravi, "10.0.0.1")).status).toBe(400);
+  expect((await send(ravi, "10.0.0.1")).status).toBe(429);
   await app.close();
 });
 
@@ -473,6 +473,25 @@ it("counts messages without a valid token against the address only", async () =>
   expect((await send(undefined, "10.0.0.1", "hello")).status).toBe(429);
   // Nobody shares a "no account" counter: strangers elsewhere are refused for their token, not for the number of messages.
   expect((await send(undefined, "10.0.0.2", "hello")).status).toBe(401);
+  await app.close();
+});
+
+it("stops a flood from one address, even with a new account for every few messages", async () => {
+  const app = buildApp({ db });
+  const send = sender(app);
+  const tokens = await Promise.all(Array.from({ length: 31 }, tokenFor));
+  for (let i = 0; i < 600; i++) expect((await send(tokens[i % 30], "10.0.0.1")).status).toBe(400);
+  expect((await send(tokens[30], "10.0.0.1")).status).toBe(429);
+  expect((await send(tokens[30], "10.0.0.2")).status).toBe(400);
+  await app.close();
+});
+
+it("a signed-in person cannot get more messages by inventing forwarded addresses", async () => {
+  const app = buildApp({ db });
+  const token = await tokenFor();
+  const send = (i: number) => app.inject({ method: "POST", url: "/api/chat", remoteAddress: "10.0.0.1", payload: { message: "" }, headers: { authorization: `Bearer ${token}`, "x-forwarded-for": `203.0.113.${i}`, "x-real-ip": `203.0.113.${i}` } });
+  for (let i = 1; i <= 20; i++) expect((await send(i)).statusCode).toBe(400);
+  expect((await send(21)).statusCode).toBe(429);
   await app.close();
 });
 
@@ -510,10 +529,10 @@ it("logs each model call with the prompt version and commit, and nothing that an
 it("reports a model call that was cut short", async () => {
   const left = new AbortController();
   const calls: ModelCall[] = [];
-  const { userId } = (await authenticate(db, await tokenFor()))!;
+  const account = (await authenticate(db, await tokenFor()))!;
   const model = actor("main", [() => { left.abort(); return apiError(500); }]);
   await expect(modelStep({
-    db, userId, candidates: [model.candidate], caps: DEFAULT_CAPS, instructions: "x", messages: [{ role: "user", content: "x" }],
+    db, account, candidates: [model.candidate], caps: DEFAULT_CAPS, instructions: "x", messages: [{ role: "user", content: "x" }],
     skip: new Set(), textOnly: false, signal: left.signal, onModelCall: (call) => calls.push(call),
   })).rejects.toThrow();
   expect(calls).toEqual([{ provider: "main", model: "main", latencyMs: expect.any(Number), errorClass: "aborted" }]);
@@ -527,5 +546,5 @@ it("has a new prompt version whenever the wording that the model reads changes",
   ];
   const fingerprint = createHash("sha256").update(JSON.stringify(seen)).digest("hex").slice(0, 16);
   // Failed? The instructions or a tool's description or input changed. Give PROMPT_VERSION a new value, then update both here.
-  expect([PROMPT_VERSION, fingerprint]).toEqual(["2026-12-25.5", "b0e2942d70099522"]);
+  expect([PROMPT_VERSION, fingerprint]).toEqual(["2026-12-25.6", "1901a004b993d1ea"]);
 });

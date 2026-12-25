@@ -53,6 +53,12 @@ it("does not start the server with a wrong proxy setting", () => {
   expect(stderr).not.toContain("s3cret");
 }, 25_000);
 
+it("listens where a host such as Railway asks it to, and only on this computer otherwise", async () => {
+  expect(readConfig({ HOST: "0.0.0.0", PORT: "8080" })).toMatchObject({ HOST: "0.0.0.0", PORT: 8080 });
+  expect(readConfig({})).toMatchObject({ HOST: "127.0.0.1", PORT: 4000 });
+  expect(() => readConfig({ PORT: "not a port" })).toThrow();
+});
+
 it("names the deployed commit, from our own setting or the host's", () => {
   const [a, b, c] = ["a", "b", "c"].map((x) => x.repeat(40));
   expect(readConfig({}).COMMIT_SHA).toBe("unknown");

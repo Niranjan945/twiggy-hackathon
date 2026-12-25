@@ -2,6 +2,20 @@
 
 Each entry: decision, status, reason, consequences. Status is one of **Accepted**, **Proposed (needs PoC)** or **Superseded**. Newest first.
 
+## TD-56 — Chat is limited per person, and slow answers get through the website
+**Status:** Proposed (built locally, waiting for review). **Date:** 25 Dec 2026. Changes the chat limits of TD-49.
+- Everyone who uses the website reaches the API from the web server's one address, so 20 messages a minute per address were shared by all of them. Now each account has 20, each address has 20 without a valid token, and each address has 600 in all, against floods.
+- `X-Forwarded-For` is still believed only from `TRUSTED_PROXIES`, and `X-Real-IP` never. `next start` passes a visitor's own value on (measured again).
+- Next.js drops a forwarded request after 30 silent seconds. `experimental.proxyTimeout` is now 120 seconds; a turn ends after 90. Measured with `next start` 16.5.3 and a 40-second silence, and tested in `slow-chat.test.ts`.
+- Limits: someone who sends 600 messages a minute through the website can still block it for others, and sign-up, login and test tokens are still counted per address (60 a minute).
+
+## TD-55 — A privacy filter in front of every model
+**Status:** Proposed (built locally, waiting for review). **Date:** 25 Dec 2026.
+- `modelStep` sends only what `outbound()` (`apps/api/src/agent/privacy.ts`) returns: instructions, the new message, history and tool results. Tool fields are a list of what may go out. Cart IDs, cart versions and the copies of amounts in paise stay here; confirmation, order, dish and restaurant IDs go out, because tools need them.
+- The saved address, also an earlier one in the history, becomes `[saved address]`. Emails, payment names and phone numbers are removed, also in Indian digits. The person's screen shows the real address, and if the model leaves it out of a preview the server adds it.
+- Nothing about diet, allergens, budget, ownership or approval changed: those rules use the originals. The database stores the person's own words and the tool results unchanged; Genie's answers are stored with the placeholder.
+- Limits: this is not anonymity. Not recognised: numbers in words, names, and addresses other than the saved ones.
+
 ## TD-54 — Sign-up and login without Better Auth
 **Status:** Proposed. **Date:** 25 Dec 2026. Replaces the choice of Better Auth for the submission.
 - Email and password in our own code (`apps/api/src/auth.ts`, `packages/db/src/passwords.ts`): scrypt with N=2^15, r=8, p=3 and a random salt. It uses the existing `user`, `account`, `profile` and `access_token` tables, so it needs no migration and no new grants for the restricted login.

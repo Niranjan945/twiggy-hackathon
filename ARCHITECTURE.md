@@ -12,10 +12,11 @@ flowchart LR
     R --> O
     G[Genie agent<br/>agent/turn.ts] --> O
     G --> V[Answer check<br/>agent/answer.ts]
+    G --> F[Privacy filter<br/>agent/privacy.ts]
   end
   W -->|cart, preview, approval| R
   W -->|/api/chat, server-sent events| G
-  G --> L[Bedrock Nova 2 Lite,<br/>then Groq gpt-oss-120b]
+  F --> L[Bedrock Nova 2 Lite,<br/>then Groq gpt-oss-120b]
   O --> S[Services<br/>packages/db]
   S --> C[Rules: diet, allergens, price,<br/>order status, packages/core]
   S --> D[(PostgreSQL)]
@@ -52,6 +53,12 @@ sequenceDiagram
 Sign-up and login (`apps/api/src/auth.ts`) return a random bearer token, valid for 30 days, which is the same kind that `/mcp` accepts. Passwords are hashed with scrypt and a salt per person. A wrong email and a wrong password give the same answer after the same work, and ten attempts per email are allowed in 15 minutes. There are no cookies, so another website cannot act for a signed-in user. The web app keeps the token in the browser tab's `sessionStorage`; a script injected into our own page could read it.
 
 `/api/eval/token` is a separate mechanism for tests: those accounts have no password and cannot change their profile or make more tokens.
+
+## What an AI provider sees
+
+Every request to a model is rebuilt by `outbound()` in `agent/privacy.ts`, and `modelStep` sends nothing else. Tool results are copied field by field from a list, so a new field stays with us until someone adds it. The saved address becomes `[saved address]`; the server puts it back only on the person's own screen. Email addresses and phone numbers are removed from everything, including old messages. Names, account IDs, cart IDs and tokens are never sent.
+
+Carts, approvals and the answer check use the originals. This is less exposure, not anonymity: city, diet, allergens, orders and free text still go out, and a number written in words or an address that is not the saved one is not recognised. An app connected over `/mcp` gets the full tool results, because it acts for the person.
 
 ## How Genie decides to ask or act
 

@@ -2,7 +2,8 @@
 
 ## Decision
 
-Voice comes after text ordering and MCP work (TD-27). It is a
+Voice comes after text ordering and MCP work (TD-27). Whether it is
+required for submission is TD-41. It is a
 deliberate differentiator and an interaction channel over the same
 agent and commerce system---not a separate ordering backend.
 
@@ -89,20 +90,11 @@ recognition because support and behavior vary.
 
 ## Sprint integration
 
-**Day 1:** provider/browser spike: microphone, one transcription and one
-spoken response.
-
-**Day 2:** voice UI shell and provider adapter alongside commerce/auth
-work.
-
-**Day 3:** connect transcript to same agent/tool loop.
-
-**Day 4:** complete voice ordering: search, cart edits, read total,
-preview and explicit confirmation; deploy and browser-test.
-
-**Day 5:** test food-name/quantity transcription, transcript correction,
-"no/cancel", network loss, microphone denial and confirmation safety.
-Include voice cases in the 25+ evaluation suite.
+The schedule is in `06_TIMELINE.md`. Before any voice screen, run one
+transcription and one spoken reply (PoC B1 and B7). Then build push-to-talk,
+the editable transcript, the same agent turn and the spoken summary. Test
+food names, quantities, "no/cancel", network loss and microphone denial, and
+include voice cases in the evaluation suite.
 
 ## Acceptance criteria
 

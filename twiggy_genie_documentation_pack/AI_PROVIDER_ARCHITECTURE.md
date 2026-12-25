@@ -173,7 +173,7 @@ Local development uses the `twiggy-genie-dev` profile, which holds temporary log
 - No candidate Nova reasoning model runs in-region in Mumbai.
 - Groq free plan is too small for sustained use; paid usage is not covered by AWS credits.
 - Sarvam STT REST accepts at most 30 seconds of audio per request; push-to-talk is capped below that.
-- Nova pricing applies to the source region per AWS cross-region billing — **assumption; confirm in AWS Cost Explorer after the PoC**.
+- Nova pricing applies to the source region (confirmed in the AWS global inference guide, 23 Dec 2026).
 
 ## 10. Source register
 

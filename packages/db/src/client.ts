@@ -20,6 +20,9 @@ export function createDb(connectionString: string) {
   pool.on("error", (error: Error & { code?: string }) => {
     console.error("Idle database connection lost:", error.code ?? "connection closed");
   });
+  // The handler above covers only idle connections. One lost during a transaction
+  // needs its own; the query in progress still rejects, so nothing is hidden.
+  pool.on("connect", (client) => client.on("error", () => {}));
   return { db: drizzle(pool, { schema }), pool };
 }
 

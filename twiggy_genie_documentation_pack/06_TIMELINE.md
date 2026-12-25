@@ -1,109 +1,59 @@
 # Twiggy Genie --- Delivery Timeline
 
 **Planning window:** 22--27 December 2026\
-**Target:** working end-to-end project by Day 4; Day 5 for evaluations,
-hardening and submission preparation.\
+**Target:** working end-to-end project on 25 December; 26 December for
+evaluations, voice and hardening.\
 **Deadline stated in the competition brief:** 27 December 2026, 11:59 PM
 IST.
 
 This is an aggressive sprint. If work slips, cut optional scope before
 cutting security, order correctness or evaluation work.
 
-## Status on 22 December 2026
+## Status on 23 December 2026, evening
 
-Milestone 1 (foundation) is complete **locally**: workspace, schema and
-migrations, dataset import and validation, pricing calculator, internal cart and
-order functions, API health and readiness, web placeholder. Still open from Day 1:
+Milestone 1 is merged into `main` on GitHub (pull request 1). Neon has no
+tables. No feature after Milestone 1 has been started and no model has
+answered a request yet. **Day 2 of the original plan is not done, so the plan
+is about one day behind.** The fixes from the architecture review are not
+committed.
 
--   Neon has no tables. The migrations and import wait for approval.
--   Simultaneous orders and cart changes were tested on a disposable PostgreSQL
-    18.7 server on 22 December, but not on Neon.
--   No restaurant or menu query is exposed through the API yet (Day 2).
--   No model or voice provider has been called successfully yet.
+## Plan to submission
 
-## Day 1 --- 22 December: foundation and dataset proof
+Work top to bottom. "Needs" names what must be finished first.
 
--   Keep the existing private repository; rename and publish it at
-    submission.
--   Set up VS Code, Claude Code CLI, Git Bash, Node, pnpm and Git.
--   Download and inspect the competition ZIP with DuckDB.
--   Confirm formats, schemas, row counts, nulls, duplicates and
-    relationships.
--   Establish monorepo structure, scripts, PostgreSQL connection and
-    Drizzle migrations.
--   Prove Fastify starts and can query one representative
-    restaurant/menu record.
--   Add initial README and architecture sketch.
+### P0 --- must ship
 
-**Exit:** dataset inventory/import plan exists; local app/API runs; DB
-connection and migration work; one real query works; first meaningful
-commit exists.
+| # | Task | Needs | By |
+|---|---|---|---|
+| 1 | Commit the review fixes; update local `main`; first CI run | Approval | 23 Dec |
+| 2 | One successful Bedrock call (PoC A1), then A2--A4 | AWS account | 24 Dec, morning |
+| 3 | Migrate Neon, apply the restricted login, import and validate | Approval for each | 24 Dec, morning |
+| 4 | Tokens, `POST /api/eval/token`, error handler, per-IP limit | 3 | 24 Dec |
+| 5 | Search and menu with diet, allergen and budget rules; cart | 4 | 24 Dec |
+| 6 | `preview_order` with **all** safety checks, approval, `place_order`, tracking, cancelling | 5 | 24 Dec |
+| 7 | Eight MCP tools on stateless `/mcp`; two-user isolation tests | 6 | 25 Dec, midday |
+| 8 | Deploy an empty API early to test the host, then the real one | Approval of TD-37 | 24 Dec, then 25 Dec |
+| 9 | Web chat with visible tools, live cart, approval button; spending cap | 2, 7 | 25 Dec |
+| 10 | 25+ evaluations: success, violations, tool calls, latency, cost | 7, 9 | 26 Dec |
+| 11 | Push-to-talk voice (required if TD-41 is approved) | 9 deployed | 26 Dec |
+| 12 | README, `ARCHITECTURE.md`, AI usage log, test logins, secrets check, public repository | 10 | 27 Dec, midday |
 
-## Day 2 --- 23 December: identity and commerce
+**If Bedrock still fails at midday on 24 December,** decide on another
+primary model that day. Groq's free plan cannot run the evaluations.
 
--   Implement user/profile model and bearer authentication.
--   Implement exact `POST /api/eval/token` contract.
--   Import dataset and reconcile source/target counts.
--   Implement restaurant search and menu retrieval.
--   Implement user-owned carts and transactional updates.
--   Implement totals in integer paise and availability/open-state
-    checks.
--   Add indexes based on actual query patterns.
+**Cut line:** if task 9 is not deployed by midday on 26 December, reduce voice
+to one push-to-talk round trip. Never cut tasks 3--7.
 
-**Exit:** fresh token authenticates; two users cannot access each
-other's carts; real restaurant/menu results work; cart totals are
-deterministic; import is reconciled or exceptions are documented.
+### P1 --- should ship
 
-## Day 3 --- 24 December: MCP and safe order lifecycle
+Groq fallback for one step; ordering by buttons without AI; login for normal
+web users beyond a demo account; load stages 2--3; one rehearsed dump and
+restore; Playwright smoke test.
 
--   Implement official MCP TypeScript SDK with Streamable HTTP at
-    `/mcp`.
--   Expose the exact eight required tools.
--   Enforce bearer-token auth per user.
--   Implement `preview_order` and expiring confirmation IDs.
--   Implement atomic/idempotent `place_order`.
--   Implement `track_order`, `cancel_order` and order simulator.
--   Centralize lifecycle state machine.
--   Test using MCP Inspector and an external client.
+### P2 --- only if everything above is done
 
-**Exit:** external client authenticates and lists tools; valid/invalid
-calls behave correctly; no placement without valid preview; repeated
-placement cannot duplicate; closed restaurants are rejected; simulator
-transitions are valid.
-
-## Day 4 --- 25 December: web experience and complete vertical slice
-
--   Integrate one Vercel AI SDK tool-loop agent.
--   Build streaming Genie chat.
--   Show visible tool calls and live cart panel.
--   Ensure web and MCP use the same domain services/tools.
--   Add multi-turn edits and concise clarification behavior.
--   Enforce diet/allergen/budget/prompt-injection rules in backend.
--   Deploy frontend, API/MCP and database.
--   Test in incognito and with an external MCP client.
-
-**Exit:** a fresh user can authenticate, search, add/edit cart, view
-total, preview, explicitly confirm, place one order and track it. This
-is the working-project milestone.
-
-## Day 5 --- 26 December: evaluation and hardening
-
--   Build/run at least 25 end-to-end intents.
--   Include allergen traps, diet conflicts, budget traps, closed
-    restaurant, prompt injection, stale quote, expired confirmation,
-    duplicate placement and cross-user access.
--   Report task success, constraint violations, average tool calls,
-    latency and cost.
--   Fix highest-severity failures.
--   Run Playwright and MCP Inspector smoke tests.
--   Load test 1/5/10/25 concurrent users if feasible.
--   Add structured logs and latency measurements.
--   Complete README, ARCHITECTURE, `.env.example` and AI usage log.
--   Check Git history for secrets.
-
-**Exit:** repeatable evaluation; critical guardrails pass; deployment
-stable; docs match actual behavior; no known critical
-security/order-integrity bug.
+Simulated Smart Savings; in-process catalogue cache; streaming voice; fewer
+round trips in `placeOrder`; row-level security.
 
 ## Submission day --- 27 December
 
@@ -115,50 +65,9 @@ security/order-integrity bug.
 -   Confirm deployment availability through the required period.
 -   Submit early enough to recover from portal issues.
 
-## Priority ladder
-
-**P0 --- must ship:** dataset import, auth/eval token, eight MCP tools,
-cart/preview/confirmation/idempotent order, simulator/tracking/cancel,
-guardrails, basic web chat/cart, deployment and README.
-
-**P1 --- should ship:** 25 evaluations and metrics, multi-turn edits,
-visible tool calls, useful ranking and clear failure messages.
-
-**P2 --- defer if necessary:** simulated Smart Savings, advanced dish
-intelligence, real offer integrations, deeper personalization, analytics
-dashboards and extra UI polish.
-
 ## Daily working rule
 
 Each day must end with a demonstrable end-to-end behavior, not merely
 generated code. Test from a clean state, record failures, commit working
 changes and update the status. A feature is complete only when a test
 proves it.
-
-
-
-## Voice in the sprint plan
-
-Voice starts only after text ordering works through MCP and the web app
-(Day 4 exit), so it is P1 (TD-27). If time remains: push-to-talk, visible and
-correctable transcript, spoken reply, the same ordering tools and explicit
-confirmation. Test food names, quantities, "no/cancel", microphone denial and
-network loss.
-
-## AI provider addition to the sprint plan (22 December 2026)
-
-**Day 1 (22 Dec):** check that the AWS credits cover Bedrock, and their expiry. Create keys (AWS PoC credentials, Groq, Sarvam) and store them in `.env`, never in chat or Git. Run Bedrock PoC A1–A3 and Sarvam PoC B1–B3 with a handful of recorded clips. These must not block dataset inspection.
-
-**Day 2 (23 Dec):** finish PoC A4–A8 and B4–B8; **accept or reject Nova 2 Lite** using the criteria in `AI_FAILOVER_STRATEGY.md` §9A. Build the router with Bedrock and the error classifier.
-
-**Day 3 (24 Dec):** add the conversation and `tool_executions` tables in a second migration (TD-28); connect the router to the explicit step loop and the MCP tools; add the one-step Groq fallback, bounded retries and app-level cost caps.
-
-**Day 4 (25 Dec):** deploy with production credentials (OIDC or least-privilege IAM user).
-
-**Day 5 (26 Dec):** failover tests C1–C8 (and voice tests D1–D6 if voice is built) inside the 25+ evaluation suite; report cost per completed order and per evaluation run.
-
-**Priority ladder additions:**
-
-- **P0:** Bedrock primary model with tool calling; error classification; idempotent tool execution; honest failure messages; cost caps.
-- **P1:** Groq fallback; Sarvam push-to-talk STT/TTS with text fallback when voice fails; cost dashboard in the README.
-- **P2:** realtime streaming voice, barge-in polish, an alternative STT adapter, Nova Sonic evaluation.

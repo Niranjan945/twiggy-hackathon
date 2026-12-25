@@ -4,7 +4,7 @@ AI food-ordering agent for the India AI Open competition (deadline in the brief:
 
 ## Current phase
 
-Milestone 1, Foundation: complete locally; Neon has no tables yet. Migrating or importing into Neon needs the team's approval each time. **Do not start the commerce API, MCP tools, provider adapters, voice or UI features until the team approves the next phase.**
+Milestone 1, Foundation: complete and merged; Neon has no tables yet. Next steps: `06_TIMELINE.md`. Migrating or importing into Neon needs the team's approval each time. **Do not start the commerce API, MCP tools, provider adapters, voice or UI features until the team approves the next phase.**
 
 ## Never change (competition contract)
 
@@ -22,6 +22,8 @@ Milestone 1, Foundation: complete locally; Neon has no tables yet. Migrating or 
 - Failover is per model step; tools run only after a complete, validated step and are recorded with idempotency keys (`AI_FAILOVER_STRATEGY.md`). Never retry auth/config errors in a loop. Never pretend voice works when it doesn't.
 - Money in integer paise. PostgreSQL transactions for cart/order operations. Money amounts stay within `MAX_PAISE`.
 - Change carts only with `changeCart` and create orders only with `placeOrder` (`packages/db/src/orders.ts`). `placeOrder` does not check diet or allergens: the preview must. `packages/db/drizzle/0001_order_integrity.sql` and the function in `0002_snapshot_totals.sql` protect orders; they are hand-written, so never regenerate them. Never edit an applied migration (TD-33, TD-34). Validate offers with `parseOffer` before inserting them (TD-30, TD-31).
+- API, web server and Neon all run in Singapore. No Redis (TD-35, TD-38).
+- After a timeout, repeat `placeOrder` only with the same confirmation ID. Set database time limits on the role: Neon ignores them from the client (TD-36). A migration that adds a table also updates `packages/db/sql/app-role.sql`.
 
 ## Stack
 

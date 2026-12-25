@@ -1,10 +1,11 @@
 import { randomUUID } from "node:crypto";
 import {
-  finishExecution, foodWords, hardBudget, loadMessages, openConversation, saveMessages, startExecution, type Account,
+  dishNames, finishExecution, foodWords, hardBudget, loadMessages, openConversation, saveMessages, startExecution, type Account,
 } from "@twiggy/db";
 import type { ModelMessage, ToolResultPart } from "ai";
 import { ApiError, errorBody, toApiError } from "../errors.ts";
 import { operations, type Context, type OperationName } from "../operations.ts";
+import { checkAnswer, dishReader, factsFrom, menuText, type Problem, type ToolOutcome } from "./answer.ts";
 import type { Candidate } from "./models.ts";
 import { describeWish, readPlainWish } from "./plain.ts";
 import { AgentUnavailable, modelStep, type ModelCall, type SpendingCaps } from "./step.ts";
@@ -26,7 +27,7 @@ export type TurnEvent =
  * Logged with every model call, so that a change in behaviour can be traced to a change in wording.
  * Change it whenever the instructions, or what a tool says or does, change. A test fails if the wording changes alone.
  */
-export const PROMPT_VERSION = "2026-12-24.1";
+export const PROMPT_VERSION = "2026-12-25.1";
 
 export function instructionsFor(account: Account): string {
   const budget = account.defaultBudgetPaise === null ? "none saved"
@@ -48,7 +49,10 @@ How to work:
 6. Above Rs 2,000, say that a second confirmation is needed.
 
 Rules:
-- Only mention restaurants, dishes, prices, times and offers that a tool returned. Never say that something was added, ordered or cancelled unless the tool succeeded.
+- Only mention restaurants, dishes, prices, times and offers that a tool returned. Copy dish names exactly, with their size, such as "(Large)", only if the tool gives one. Do not add up or work out prices yourself.
+- When the user asks for a menu, call get_menu. The app then shows every dish itself, so do not list the menu: name at most three suggestions, and never call them the full menu.
+- There are no coupons, promo codes or discounts, and nowhere to enter one. Say so if asked.
+- Never say that something was added, ordered or cancelled unless the tool succeeded.
 - When a tool refuses, explain why in plain words and suggest an alternative. Never look for a way around it.
 - "No listed allergens" does not mean allergen-free. Say "no listed peanut", not "safe".
 - If the user mentions an allergy or diet that is not in the profile, respect it when choosing, and say that the saved profile does not include it.
@@ -62,6 +66,8 @@ const json = (value: unknown) => JSON.parse(JSON.stringify(value)) as Record<str
 export async function runTurn(input: {
   context: Context; conversationId?: string; text: string; candidates: Candidate[]; caps: SpendingCaps; signal: AbortSignal;
   emit: (event: TurnEvent) => void; onModelCall: (call: ModelCall) => void; onError: (error: unknown) => void;
+  /** The model's answer did not match the tool results, so the person saw the server's own text. */
+  onCorrected?: (problems: Problem[]) => void;
 }): Promise<void> {
   const { context, candidates, caps, emit, onModelCall } = input;
   const { db } = context;
@@ -88,9 +94,29 @@ export async function runTurn(input: {
   await save({ role: "user", content: input.text });
   emit({ type: "conversation", conversation_id: conversationId });
 
-  const say = async (text: string) => {
-    await save({ role: "assistant", content: text });
+  const say = async (text: string, saved = text) => {
+    await save({ role: "assistant", content: saved });
     emit({ type: "text", text });
+  };
+  const outcomes: ToolOutcome[] = [];
+  /** The model's answer, checked against what the tools returned. */
+  const answerWith = async (text: string, cutShort: boolean) => {
+    const earlier = messages.flatMap((m) => (m.role === "tool" ? m.content : [])).findLast((p) => p.type === "tool-result" && p.toolName === "get_menu" && p.output.type === "json");
+    const menu = earlier?.type === "tool-result" && earlier.output.type === "json" ? earlier.output.value as Record<string, unknown> : null;
+    const checked = await checkAnswer({
+      text, asked: input.text, cutShort, facts: factsFrom(messages, account.defaultBudgetPaise), readDishes: dishReader(await dishNames(db)), outcomes,
+      earlier: menu,
+      readMenu: async (restaurant_id) => {
+        const tool = { type: "tool", id: "menu", name: "get_menu" } as const;
+        const result = json(await operations.get_menu.run(context, { restaurant_id }));
+        // The web page shows it as well.
+        emit({ ...tool, status: "running" });
+        emit({ ...tool, status: "succeeded", result });
+        return result;
+      },
+    });
+    if (checked.problems.length > 0) input.onCorrected?.(checked.problems);
+    await say(checked.text, checked.saved);
   };
   /** No model, but a simple wish: search by words, say so, and touch nothing else. */
   const searchWithoutModel = async (reason: string): Promise<boolean> => {
@@ -120,7 +146,9 @@ export async function runTurn(input: {
         textOnly: step === MAX_STEPS || repairs > MAX_REPAIRS,
       });
       answered = true;
-      if (answer.toolCalls.length === 0) return await say(answer.text.trim() || "Sorry, I have no answer to that. Could you say it another way?");
+      if (answer.toolCalls.length === 0) {
+        return await (answer.text.trim() ? answerWith(answer.text.trim(), answer.cutShort) : say("Sorry, I have no answer to that. Could you say it another way?"));
+      }
 
       const results: ToolResultPart[] = [];
       // One after another: later calls may depend on what earlier ones changed.
@@ -132,6 +160,7 @@ export async function runTurn(input: {
         if (invalid) repairs++;
         if (ok && !operations[name].readOnly) changed = true;
         emit({ type: "tool", id: call.toolCallId, name, status: ok ? "succeeded" : "failed", result });
+        outcomes.push({ name, ok, result });
         results.push({ type: "tool-result", toolCallId: call.toolCallId, toolName: name, output: { type: ok ? "json" : "error-json", value: result as never } });
       }
       // Saved together, so history never holds a call without its result.
@@ -150,6 +179,9 @@ export async function runTurn(input: {
     const reason = error instanceof AgentUnavailable && error.reason === "spending_cap"
       ? "Genie has reached its usage limit for now." : "I could not reach the assistant service.";
     if (error instanceof AgentUnavailable && !answered && await searchWithoutModel(reason)) return;
+    const last = outcomes.at(-1);
+    // The menu was read before the model went away, and showing it needs no model.
+    if (last?.name === "get_menu" && last.ok && !changed) return await say(`${reason} Your cart and orders are unchanged.\n\n${menuText(last.result)}`, `${reason} The menu was shown.`);
     // Honest about what did happen: earlier steps of this turn may have changed the cart.
     await say(`${reason} ${changed ? "Your last changes were saved, so please check your cart." : "Your cart and orders are unchanged."}`);
   } finally {

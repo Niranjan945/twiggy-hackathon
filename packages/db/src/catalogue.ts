@@ -47,6 +47,11 @@ export async function foodWords(db: Db): Promise<Set<string>> {
   return new Set([...Object.keys(ALSO), ...[...dishes, ...cuisines].flatMap((row) => words(row.text))]);
 }
 
+/** The name of every dish, in any city. For noticing names that no tool returned. */
+export async function dishNames(db: Db): Promise<string[]> {
+  return (await db.selectDistinct({ name: schema.dish.name }).from(schema.dish)).map((row) => row.name);
+}
+
 /**
  * Open restaurants in the user's city with dishes they can have. A city has
  * about 500 dishes, so one query fetches them and the rules run in code, where

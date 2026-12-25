@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import type { SearchResult } from "../api";
+import type { Menu, SearchResult } from "../api";
 
-export type Entry = { from: "you" | "genie" | "problem"; text: string } | { from: "tool"; id: string; name: string; status: "running" | "succeeded" | "failed"; reason?: string; results?: SearchResult };
+export type Entry = { from: "you" | "genie" | "problem"; text: string } | { from: "tool"; id: string; name: string; status: "running" | "succeeded" | "failed"; reason?: string; results?: SearchResult; menu?: Menu };
 
 const TOOL_TEXT: Record<string, [doing: string, done: string]> = {
   search_restaurants: ["Looking for dishes", "Looked for dishes"], get_menu: ["Reading the menu", "Read the menu"], add_to_cart: ["Changing your cart", "Changed your cart"], view_cart: ["Checking your cart", "Checked your cart"],
@@ -9,7 +9,7 @@ const TOOL_TEXT: Record<string, [doing: string, done: string]> = {
 };
 const IDEAS = ["Something spicy under ₹300", "A light lunch", "A dessert, please", "What’s in my cart?"];
 
-export function Chat({ entries, thinking, blocked, onSay, onShow }: { entries: Entry[]; thinking: boolean; blocked: boolean; onSay: (text: string) => void; onShow: (results: SearchResult) => void }) {
+export function Chat({ entries, thinking, blocked, onSay, onShow, onMenu }: { entries: Entry[]; thinking: boolean; blocked: boolean; onSay: (text: string) => void; onShow: (results: SearchResult) => void; onMenu: (menu: Menu) => void }) {
   const [text, setText] = useState("");
   const list = useRef<HTMLDivElement>(null);
   useEffect(() => { list.current?.scrollTo({ top: list.current.scrollHeight }); }, [entries, thinking]);
@@ -21,7 +21,7 @@ export function Chat({ entries, thinking, blocked, onSay, onShow }: { entries: E
           <p>Describe a craving, a price or a spice level. What Genie finds shows up on the menu.</p>
           <ul>{IDEAS.map((idea) => <li key={idea}><button disabled={blocked} onClick={() => onSay(idea)}>{idea}</button></li>)}</ul>
         </div>}
-        {entries.map((entry, i) => entry.from === "tool" ? <Step key={i} entry={entry} onShow={onShow} />
+        {entries.map((entry, i) => entry.from === "tool" ? <Step key={i} entry={entry} onShow={onShow} onMenu={onMenu} />
           : <p key={i} className={`bubble ${entry.from === "genie" ? "" : entry.from}`}><span className="hidden">{entry.from === "you" ? "You: " : "Genie: "}</span>{entry.text}</p>)}
         {thinking && <p className="thinking"><i /><i /><i /><span className="hidden">Genie is working</span></p>}
       </div>
@@ -33,13 +33,14 @@ export function Chat({ entries, thinking, blocked, onSay, onShow }: { entries: E
   );
 }
 
-function Step({ entry: { name, status, reason, results }, onShow }: { entry: Extract<Entry, { from: "tool" }>; onShow: (results: SearchResult) => void }) {
+function Step({ entry: { name, status, reason, results, menu }, onShow, onMenu }: { entry: Extract<Entry, { from: "tool" }>; onShow: (results: SearchResult) => void; onMenu: (menu: Menu) => void }) {
   const [doing, done] = TOOL_TEXT[name] ?? ["Working", "Done"];
   const dishes = results?.restaurants.reduce((n, r) => n + r.dishes.length, 0) ?? 0;
   return (
     <p className={`step ${status}`}>
       {status === "running" ? `${doing}…` : status === "succeeded" ? done : `${doing} didn’t work${reason ? `: ${reason}` : "."}`}
       {results && dishes > 0 && <button onClick={() => onShow(results)}>Show {dishes} {dishes === 1 ? "dish" : "dishes"}</button>}
+      {menu && menu.dishes.length > 0 && <button onClick={() => onMenu(menu)}>Show the full menu ({menu.dishes.length})</button>}
     </p>
   );
 }

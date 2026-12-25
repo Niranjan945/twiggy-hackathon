@@ -127,7 +127,7 @@ function Shop({ token, rules, onEnd, onEdit }: Login & { onEnd: () => void; onEd
     void search({ ...NO_FILTERS, cuisine: browse ?? "" });
     if (wish) { setTab("genie"); void say(wish); }
   });
-  useEffect(() => { if (started.current && !thinking) session.set("chat", { id: conversation.current, entries: entries.slice(-30).map((e) => (e.from === "tool" ? { ...e, results: undefined } : e)) }); }, [entries, thinking]);
+  useEffect(() => { if (started.current && !thinking) session.set("chat", { id: conversation.current, entries: entries.slice(-30).map((e) => (e.from === "tool" ? { ...e, results: undefined, menu: undefined } : e)) }); }, [entries, thinking]);
   useEffect(() => { if (preview) setTab("order"); }, [preview]);
   useEffect(() => {
     if (!notice || notice.bad) return;
@@ -159,16 +159,17 @@ function Shop({ token, rules, onEnd, onEdit }: Login & { onEnd: () => void; onEd
     if (event.status === "running") return add({ from: "tool", id: event.id, name: event.name, status: "running" });
     const { result, status } = event;
     const found = status === "succeeded" && event.name === "search_restaurants" ? result as SearchResult : undefined;
+    const menu = status === "succeeded" && event.name === "get_menu" ? result as Menu : undefined;
     const refusal = result?.error as { code?: string; message?: string } | undefined;
     // The server's message is written for the model. This one is for the person.
     const reason = refusal?.code?.endsWith("not_approved") ? "only you can approve it. Use the yes button on your order." : refusal?.message;
     setEntries((all) => {
       const at = all.findLastIndex((e) => e.from === "tool" && e.id === event.id && e.status === "running");
-      return all.map((e, i) => (i === at && e.from === "tool" ? { ...e, status, results: found, reason } : e));
+      return all.map((e, i) => (i === at && e.from === "tool" ? { ...e, status, results: found, menu, reason } : e));
     });
     if (status !== "succeeded") return;
     if (found) { setFilters(NO_FILTERS); show({ kind: "results", by: "genie", results: found }); setTab("food"); }
-    if (event.name === "get_menu") { show({ kind: "menu", menu: result as Menu }); setTab("food"); }
+    if (menu) { show({ kind: "menu", menu }); setTab("food"); }
     if (event.name === "add_to_cart") { setCart(result as Cart); setPreview(null); }
     if (event.name === "view_cart") setCart(result as Cart);
     if (event.name === "preview_order") setPreview(result as Preview);
@@ -211,6 +212,8 @@ function Shop({ token, rules, onEnd, onEdit }: Login & { onEnd: () => void; onEd
 
   const count = cart?.items.reduce((sum, i) => sum + i.quantity, 0) ?? 0;
   const lastSaid = entries.findLast((e) => e.from === "genie");
+  // That answer holds a whole menu, which the food panel shows by itself.
+  const saidMenu = entries.findLast((e) => e.from === "tool")?.name === "get_menu";
   const losses = [count > 0 && "empties your cart", moving && "stops showing your current order here"].filter(Boolean).join(" and ");
   const summary = [rules.diet === "nonveg" ? "Veg and non-veg" : DIETS.find(([d]) => d === rules.diet)![1], ...rules.allergens.map((a) => `no ${plain(a)}`), rules.budget ? `up to ${rupees(rules.budget)}` : "no budget limit"].join(", ");
   return (
@@ -219,8 +222,8 @@ function Shop({ token, rules, onEnd, onEdit }: Login & { onEnd: () => void; onEd
         <Link href="/" aria-label="Twiggy Genie, home"><Logo /></Link>
         <button className="rules" onClick={() => onEdit(losses ? `Saving new rules ${losses}.` : "")}><strong>{rules.city}</strong><span>{summary}</span><em>Change</em></button>
       </header>
-      <Chat entries={entries} thinking={thinking} blocked={busy} onSay={say} onShow={(results) => { show({ kind: "results", by: "genie", results }); setTab("food"); }} />
-      <main><FoodPanel view={view} filters={filters} cuisines={cuisines} loading={loading} cart={cart} busy={busy} city={rules.city} said={lastSaid?.from === "genie" && !thinking ? lastSaid.text : null}
+      <Chat entries={entries} thinking={thinking} blocked={busy} onSay={say} onShow={(results) => { show({ kind: "results", by: "genie", results }); setTab("food"); }} onMenu={(menu) => { show({ kind: "menu", menu }); setTab("food"); }} />
+      <main><FoodPanel view={view} filters={filters} cuisines={cuisines} loading={loading} cart={cart} busy={busy} city={rules.city} said={lastSaid?.from === "genie" && !thinking && !saidMenu ? lastSaid.text : null}
         onFilter={search} onMenu={openMenu} onBack={() => (lastResults.current ? show(lastResults.current) : void search(filters))} onChoose={(d, n) => setQuantity(d.dish_id, d.name, n)} onRetry={() => search(filters)} /></main>
       <aside aria-label="Your order">
         {preview && <Receipt key={preview.confirmation_id} preview={preview} busy={busy} onApprove={approve} onReview={review} onClose={() => setPreview(null)} />}

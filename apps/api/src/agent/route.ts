@@ -53,6 +53,8 @@ export function registerChat(app: FastifyInstance, options: { contextFor: (autho
           if (call.errorClass) request.log.warn(details, "model call failed");
           else request.log.info(details, "model call");
         },
+        // The kinds of mistake only, never the words.
+        onCorrected: (problems) => request.log.warn({ problems, promptVersion: PROMPT_VERSION, commit: options.commit }, "answer corrected"),
         onError: (error) => logFailure(request.log, error),
       });
     } catch (error) {

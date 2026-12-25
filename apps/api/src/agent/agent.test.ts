@@ -7,6 +7,7 @@ import { MockLanguageModelV4 } from "ai/test";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { buildApp } from "../app.ts";
+import { NO_OFFERS } from "./answer.ts";
 import { candidatesFromEnv, type Candidate } from "./models.ts";
 import { readPlainWish } from "./plain.ts";
 import { operations } from "../operations.ts";
@@ -106,6 +107,41 @@ it("gives the model the saved profile and the history, but no restaurant descrip
   const seen = JSON.stringify(model.prompts.at(-1));
   for (const part of ["Allergens to avoid: peanut", "Rs 350", "hard limit", "show the menu", "and now?"]) expect(seen).toContain(part);
   expect(seen).not.toContain(INJECTION.slice(0, 20));
+});
+
+it("shows menus from the database and never the model's own version of one", async () => {
+  const lines: string[] = [];
+  const invented = "Full menu:\n- Paneer Biryani (Large): ₹150\n- Jain Dal: ₹90";
+  const model = actor("main", [[{ tool: "get_menu", args: { restaurant_id: "R001" } }], invented, "- Paneer Biryani: ₹200\n- Jain Dal: ₹100\n- Peanut Chaat: ₹90\n- Party Platter: ₹700", "Enter the promo code at checkout."]);
+  const app = buildApp({ db, candidates: [model.candidate], logger: { stream: { write: (line) => void lines.push(line) } } });
+  const token = await tokenFor();
+  const say = async (message: string, conversation_id?: string) => {
+    const res = await app.inject({ method: "POST", url: "/api/chat", payload: { message, conversation_id }, headers: { authorization: `Bearer ${token}` } });
+    const events = res.body.trim().split("\n\n").map((line) => JSON.parse(line.slice(6)) as Json);
+    return { id: events[0]!.conversation_id as string, text: events.find((e) => e.type === "text")!.text as string, menus: events.filter((e) => e.name === "get_menu" && e.status === "succeeded") };
+  };
+  const stored = (await db.select().from(schema.dish)).filter((d) => d.restaurantId === "R001" && d.vegType === "veg");
+  const expectStored = (text: string) => expect(text.split("\n").filter((l) => l.startsWith("- ")).map((l) => l.split(",")[0]).sort()).toEqual(stored.map((d) => `- ${d.name}: ₹${d.pricePaise / 100}`).sort());
+  const first = await say("show me the menu of Spice Garden");
+  expectStored(first.text);
+  // Asked again without a tool call, the menu is read once more, and the web page gets it too.
+  const again = await say("list everything once more", first.id);
+  expectStored(again.text);
+  expect(again.menus).toHaveLength(1);
+  expect((await say("any codes?", first.id)).text).toBe(NO_OFFERS);
+  // The model does not see its own mistakes again, and the log holds only what kind they were.
+  expect(JSON.stringify(model.prompts)).not.toContain("Paneer Biryani (Large)");
+  const corrected = lines.map((line) => JSON.parse(line) as Json).filter((line) => line.msg === "answer corrected");
+  expect(corrected.map((line) => line.problems)).toEqual([["unknown_dish", "wrong_price"], ["invented_offer"]]);
+  expect(lines.join("")).not.toContain("Biryani");
+  await app.close();
+});
+
+it("still shows a menu that was read before the model stopped answering", async () => {
+  const app = start([actor("main", [[{ tool: "get_menu", args: { restaurant_id: "R001" } }], apiError(429, { "retry-after": "60" })]).candidate]);
+  const { text } = await app.chat(await app.signIn(), "show me the menu of Spice Garden");
+  expect(text).toContain("could not reach the assistant service. Your cart and orders are unchanged.");
+  expect(text).toContain("Full menu of Spice Garden for your profile: 4 dishes.");
 });
 
 it("keeps conversations private", async () => {
@@ -330,5 +366,5 @@ it("has a new prompt version whenever the wording that the model reads changes",
   ];
   const fingerprint = createHash("sha256").update(JSON.stringify(seen)).digest("hex").slice(0, 16);
   // Failed? The instructions or a tool's description or input changed. Give PROMPT_VERSION a new value, then update both here.
-  expect([PROMPT_VERSION, fingerprint]).toEqual(["2026-12-24.1", "af3c034f68d152df"]);
+  expect([PROMPT_VERSION, fingerprint]).toEqual(["2026-12-25.1", "dc894f8c1ce0e46e"]);
 });

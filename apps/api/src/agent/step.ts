@@ -79,7 +79,7 @@ export async function modelStep(options: {
           costMicroUsd: Math.ceil(inputTokens * candidate.inputPrice + outputTokens * candidate.outputPrice),
         });
         options.onModelCall({ provider: usage.provider, model: usage.model, latencyMs, inputTokens, outputTokens });
-        return { text: result.text, toolCalls: result.toolCalls, provider: candidate.provider };
+        return { text: result.text, toolCalls: result.toolCalls, provider: candidate.provider, cutShort: result.finishReason === "length" };
       } catch (error) {
         const latencyMs = Math.round(performance.now() - started);
         const errorClass = classify(error);

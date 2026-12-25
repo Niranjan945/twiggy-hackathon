@@ -2,6 +2,13 @@
 
 Each entry: decision, status, reason, consequences. Status is one of **Accepted**, **Proposed (needs PoC)** or **Superseded**. Newest first.
 
+## TD-51 — The server writes menus and checks every answer
+**Status:** Accepted. **Date:** 25 Dec 2026.
+With real models, Groq showed 14 of 22 dishes as the menu and made up two sizes; Bedrock called 8 of 22 "the full menu". The model had received every dish and stopped normally, so this is model behaviour, and it changes from run to run. A prompt cannot rule it out.
+- When the person asks for a menu, or an answer names more than three dishes of one or claims to be complete, the server writes the menu from the `get_menu` result (`apps/api/src/agent/answer.ts`). The web page shows the same result as cards.
+- Every other answer is compared with the tool results of the conversation: dish names with their size, per restaurant, amounts in rupees, offers, and "open" for a closed restaurant. If something does not match, the person sees the last tool's own facts instead, and the log gets the kind of mistake without the words.
+- Limits: it reads names in Latin letters and amounts, not meaning. "All dishes contain dairy" or a wrong rating in a suggestion can still pass. Menus are written in English. External MCP apps write their own answers. Carts, approvals and orders never depended on the model's words.
+
 ## TD-50 — Model calls are logged with a prompt version and the commit
 **Status:** Accepted. **Date:** 24 Dec 2026.
 Every model call writes one log line: provider, model, latency, tokens, error class, `PROMPT_VERSION` and the deployed commit. It holds no prompt, message, token or user ID. A test fails when the instructions or a tool's description or input change without a new version; a change in what a tool *does* must be noticed by its author. Only logs for now, no database column.

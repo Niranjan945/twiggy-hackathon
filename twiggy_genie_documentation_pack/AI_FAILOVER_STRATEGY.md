@@ -50,7 +50,8 @@ Unknown errors are treated as TRANSIENT_UNAVAILABLE once, then UNKNOWN (fail ove
 
 - At most one retry per provider and three attempts in total per model step.
 - **Backoff:** `delay = min(cap, base × 2^attempt) × random(0.5, 1.0)`, base 250 ms, cap 2 s inside a user turn. Prefer `retry-after` when present.
-- A provider that fails with an auth or config error is skipped for the rest of the turn.
+- A provider that fails with an auth or config error, or that times out, is skipped for the rest of the turn. The next turn tries it again.
+- Groq checks tool calls itself and answers 400 `tool_use_failed` for a wrong one. That is a malformed tool call, not a config error: one retry, then the next provider.
 - Log the provider, error class and latency of every attempt.
 
 ## 6. Context preservation and identity during a switch

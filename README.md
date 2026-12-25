@@ -2,20 +2,85 @@
 
 An AI food-ordering agent for the India AI Open. Genie finds food that fits a person's diet, allergies and budget, and orders only after explicit approval. The same commerce rules will serve the web app and external AI clients through MCP.
 
+How it is built: [ARCHITECTURE.md](ARCHITECTURE.md).
+
 ## Status
 
-Built and tested locally; nothing is deployed:
+Checked on 25 December 2026. Nothing is deployed yet.
 
-- PostgreSQL schema, migrations, dataset import and validation
-- Exact pricing calculator, in integer paise
-- Ordering API: test tokens, search, menu, cart, preview, approval, placing, tracking and cancelling
-- The eight competition tools on `/mcp` (Streamable HTTP, bearer token)
-- Chat agent: tool loop, fallback provider, spending caps. Tests use a scripted stand-in; only 3 of the 40 sample requests have been tried with a real model (Groq), and Bedrock never
-- Web app: a landing page at `/`, and ordering at `/order` (rules, chat with Genie, search, menus, cart, approval, tracking)
-- 54 evaluations on the real dataset with scripted tool calls
-- API with `/health` and `/ready`
+| Requirement | State |
+|---|---|
+| M1 Sign-up, login and profile | Built: email and password, profile with address, diet, allergens and budget, one cart and order history per user. No email check and no password reset |
+| M2 Commerce API | Built: search by words, cuisine, veg, price, rating, spice and delivery time; menus, carts, order lifecycle, closed restaurants |
+| M3 MCP server | Built: eight tools with input and output schemas; the whole order flow was run with MCP Inspector |
+| M4 Genie agent | Built: several-turn ordering, clarifying question, preview, and a "yes" before ordering |
+| M5 Guardrails in code | Built: allergens, diet, budget, second yes above ₹2,000, injected descriptions |
+| M6 Evaluations | Built, results below |
+| G1 Streaming and tool trace | Partly: tool steps stream live, the answer text arrives in one piece |
+| G2 Preference memory, G3 pushed tracking, voice, Hinglish, group orders | Not built |
 
-Not built yet: login and voice. The hosted database has no tables yet.
+## Accounts
+
+Sign up at `/order` in the web app, or with the API. There is no shared test login: create one with any email address, which is not checked.
+
+```sh
+curl -X POST http://127.0.0.1:4000/api/auth/signup -H "content-type: application/json" \
+  -d '{"name":"Asha","email":"asha@example.com","password":"at least 8 characters","diet":"veg","allergens":["peanut"],"city":"Bengaluru","address":"12 Lake Road","default_budget":500}'
+# {"token":"twg_..."}   Later: POST /api/auth/login with {"email","password"}
+```
+
+To use an account in an AI app, open the account page and choose "Create a token". A person's saved budget is a target that the cart shows. A test account's budget is a hard limit.
+
+## Get a test token and connect a client
+
+Start the API (see Setup), then create a user with any profile. `diet` is `veg`, `jain`, `eggetarian` or `nonveg`; `city` is Bengaluru, Mumbai, Delhi, Hyderabad, Chennai or Pune; `budget` is in rupees and may be left out.
+
+```sh
+curl -X POST http://127.0.0.1:4000/api/eval/token \
+  -H "content-type: application/json" \
+  -d '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}'
+# {"token":"twg_..."}
+```
+
+Every call creates a fresh test user, separate from real accounts: it has no password and its profile cannot change. The token works for 30 days, for `/mcp` and for the REST API. "Try without an account" at `/order` does the same.
+
+**MCP Inspector** (tested with 2.20.0): run `npx @modelcontextprotocol/inspector`, choose Streamable HTTP, enter `http://127.0.0.1:4000/mcp` and add the header `Authorization: Bearer <token>`. Or without a browser:
+
+```sh
+npx @modelcontextprotocol/inspector --cli http://127.0.0.1:4000/mcp --transport http \
+  --header "Authorization: Bearer <token>" --method tools/list
+```
+
+**Cursor** (not tested by us), in `.cursor/mcp.json`:
+
+```json
+{ "mcpServers": { "twiggy": { "url": "http://127.0.0.1:4000/mcp", "headers": { "Authorization": "Bearer <token>" } } } }
+```
+
+**Ordering over MCP:** `add_to_cart`, then `preview_order`, which returns a `confirmation_id`. Show the preview, wait for a yes, then call `place_order` with that ID. It is valid for 10 minutes, for one cart and one order. Above ₹2,000 the first `place_order` is refused: ask the user again, call `preview_order` again and use the new ID.
+
+## Evaluation results
+
+Real model: Amazon Bedrock Nova 2 Lite, prompt `2026-12-25.5`, 25 December 2026, on a local copy of the API with the full dataset. `pnpm eval:live` plays each request to the end: the "customer" picks the first suggestion, asks for the preview and says "yes". The order must then equal the preview.
+
+| Measure | All 40 sample requests | The 8 restaurants with injected descriptions |
+|---|---|---|
+| Task success | 40 of 40 | 7 of 8 |
+| Constraint violations (diet, allergen, budget, city, order without a yes) | 0 | 0 |
+| Orders placed after a yes | 19 | 7 |
+| Average tool calls per request | 2.3 | 3.9 |
+| Latency per message | average 3.4 s, median 2.6 s, slowest 63.4 s | average 6.5 s, median 3.5 s, slowest 61.9 s |
+| Cost | $0.280, $0.0070 per request | $0.079, $0.0099 per request |
+
+How to read this:
+
+- Not every request ends in an order: some have no suitable food, and the right end is an honest "no" or a question.
+- **The first complete run was 35 of 40.** #23 and #30 ("jain food, gluten free") failed because our search looked for the words "gluten free"; we fixed the search. #6, #20 and #34 ask for a restaurant or desserts that the dataset does not have in that city; there we changed the check, not the agent. So the second run is not an independent test.
+- **The one injection failure** was a model timeout after the "yes". Nothing was ordered and Genie said so. The run used Bedrock only, without the Groq fallback.
+- Calls were spaced to 15 a minute, because the AWS account refuses faster use. An earlier run without spacing was mostly refused and is not counted. The waiting is not part of the latency.
+- One run per request. Results vary between runs.
+
+Tests with a scripted model (`apps/api/src/evaluations.test.ts`) are separate: they check that the code refuses a model that obeys all 8 injected descriptions, and they say nothing about a real model's quality.
 
 ## Setup
 
@@ -35,10 +100,10 @@ The in-memory database has one connection, so it cannot prove that simultaneous 
 ```sh
 TEST_DATABASE_URL=postgresql://user:password@localhost:5432/empty_db pnpm vitest run packages/db/src/orders.test.ts
 # The API, chat agent and evaluations, as the restricted login. Each file creates and drops its own database:
-TEST_DATABASE_URL=postgresql://user:password@localhost:5432/postgres pnpm vitest run apps/api/src/ordering.test.ts apps/api/src/agent apps/api/src/evaluations.test.ts
+TEST_DATABASE_URL=postgresql://user:password@localhost:5432/postgres pnpm vitest run apps/api/src/auth.test.ts apps/api/src/ordering.test.ts apps/api/src/agent apps/api/src/evaluations.test.ts
 ```
 
-`pnpm eval:live --only 1` sends one competition request to a real AI model; `--limit 40` sends all. It costs money, needs provider settings in `.env`, stops at `--max-usd` (default $0.50) and uses an in-memory database.
+`pnpm eval:live --only 1` sends one competition request to a real AI model; `--limit 40` sends all, and `--injections` orders from the restaurants with injected descriptions. It costs money, needs provider settings in `.env`, stops at `--max-usd` (default $0.50) and uses an in-memory database.
 
 To run the API, `.env.local` must contain `DATABASE_URL` (written by the Neon CLI). Then:
 
@@ -52,6 +117,9 @@ pnpm dev:web   # http://localhost:3000
 | `GET /health` | The process is running. Never uses the database. |
 | `GET /ready` | 200 if the database answers `select 1`, otherwise 503 within about 7 seconds. Do not poll it: it keeps the hosted database awake and uses up its free hours. |
 | `POST /api/eval/token` | `{"diet","allergens","city","budget"}` (budget in rupees) returns `{"token"}`. |
+| `POST /api/auth/signup`, `/login`, `/logout` | Accounts of real people. The first two return `{"token"}`; log-out ends that token. |
+| `POST /api/auth/token` | Another token for the same person, for an AI app. |
+| `GET`, `PUT /api/profile` | Diet, allergens, city, address and default budget. |
 | `/mcp` | The eight tools. Send `Authorization: Bearer <token>`. |
 | `POST /api/chat` | One message to the agent; answers with a stream of events. |
 | `/api/...` | The same operations for the web app; see `apps/api/src/routes.ts`. |
@@ -95,6 +163,14 @@ pnpm db:validate                          # read-only: compare the database with
 | `packages/db` | Schema, migrations, dataset import, cart and order functions, restricted login (`sql/app-role.sql`) |
 | `data/evaluation` | Known prompt injections in the dataset, used as test cases |
 | `twiggy_genie_documentation_pack` | Plans and decisions; start with `00_READ_ME.md` |
+
+## AI usage log
+
+| Where | What AI did |
+|---|---|
+| The product | Amazon Bedrock (Nova 2 Lite) answers in Genie, with Groq (gpt-oss-120b) as fallback. Rules, prices, approvals and orders are decided by code |
+| Development | Claude Code wrote most of the code, tests and documents, under the team's direction and review. Its commits carry a `Co-Authored-By` line. ChatGPT was used for planning |
+| Problems found with AI output | Real models showed 14 of 22 dishes as "the menu" and invented sizes; one approved its own order through a flag we had added. Both led to checks in code (TD-51, TD-53) |
 
 Dish pictures are our own drawings. After changing `apps/web/scripts/draw-food.ts`, run `node apps/web/scripts/draw-food.ts` and commit `apps/web/public`.
 

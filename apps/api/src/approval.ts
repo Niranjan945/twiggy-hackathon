@@ -1,11 +1,11 @@
 import { acceptedContent, CLIENT_CAPABILITIES_META_KEY, inputRequired, type InputRequiredResult } from "@modelcontextprotocol/server";
-import { approveConfirmation, reviewConfirmation } from "@twiggy/db";
+import { approveConfirmation, approvedBefore, reviewConfirmation } from "@twiggy/db";
 import { z } from "zod";
 import { ApiError } from "./errors.ts";
 import type { Context } from "./operations.ts";
 
 const answer = z.object({ approve: z.boolean() });
-const input = z.object({ confirmation_id: z.uuid(), user_approved: z.boolean().default(false), high_value_approved: z.boolean().default(false) });
+const input = z.object({ confirmation_id: z.uuid() });
 type Request = { envelope?: object; inputResponses?: Record<string, unknown> };
 
 /** Whether the person's app says it can show them a question from the server. An empty object means forms. */
@@ -17,28 +17,23 @@ function canAsk({ envelope }: Request): boolean {
 const rupees = (paise: number) => `Rs ${(paise / 100).toLocaleString("en-IN")}`;
 
 /**
- * How an outside MCP client's user approves an order (TD-43). Returns a question
- * for the person, or nothing once the approval is saved and place_order can run.
+ * place_order over MCP (TD-43, TD-53). The official contract is the confirmation ID: a valid, unexpired one from
+ * preview_order is needed and is enough. Returns a question for the person, or nothing once place_order can run.
  *
- * The question goes from this server to the person's app, not to the model, and
- * its text comes from the saved preview. The tool's own flags are a model's
- * claim. They count only for test accounts, which have no person behind them.
- * An app can still lie about its user: no server can rule that out.
+ * An app that can show questions gets one, with text from the saved preview. The others are trusted to have asked,
+ * as the contract expects: no server can see the person behind them. There is no "approved" argument, because a
+ * model could fill it in by itself. Above Rs 2,000 such an app needs a second preview, made after the first try.
  */
 export async function approvalQuestion(context: Context, args: unknown, request: Request): Promise<InputRequiredResult | undefined> {
-  const { db, account } = context;
-  const { confirmation_id: confirmationId, ...claims } = input.parse(args);
-  const { userId } = account;
+  const { db, account: { userId } } = context;
+  const { confirmation_id: confirmationId } = input.parse(args);
   let review = await reviewConfirmation(db, userId, confirmationId);
   if (!review) return;
   const save = (highValue: boolean) => approveConfirmation(db, { userId, confirmationId, via: "mcp_client", highValue });
 
   if (!canAsk(request)) {
-    if (!review.needsApproval && !review.needsHighValueApproval) return;
-    if (account.accountKind !== "evaluator") {
-      throw new ApiError(409, "approval_not_possible", "This app cannot ask its user to approve an order. Approve it in the Twiggy Genie web app, then call place_order again.");
-    }
-    if (claims.user_approved) await save(claims.high_value_approved);
+    // Without the second approval, placeOrder refuses with high_value_not_approved, which says what to do.
+    if (review.needsApproval || review.needsHighValueApproval) await save(review.needsHighValueApproval && await approvedBefore(db, userId, confirmationId));
     return;
   }
 

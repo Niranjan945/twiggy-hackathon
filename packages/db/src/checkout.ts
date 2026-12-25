@@ -1,5 +1,5 @@
 import { canCancel, deliveryMinutes, statusAfter, travelMinutes, type OrderStatus } from "@twiggy/core/orders";
-import { and, asc, desc, eq, gt, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, isNotNull, isNull, ne, sql } from "drizzle-orm";
 import { hardBudget, type Account } from "./accounts.ts";
 import { cartView, describeCart } from "./carts.ts";
 import { deliveryPlace } from "./catalogue.ts";
@@ -81,6 +81,21 @@ export async function approveConfirmation(db: Db, input: { userId: string; confi
   }).where(and(eq(c.id, input.confirmationId), eq(c.userId, input.userId), isNull(c.consumedAt), gt(c.expiresAt, sql`clock_timestamp()`)))
     .returning({ id: c.id });
   return approved.length === 1;
+}
+
+/**
+ * Whether an earlier preview of exactly this cart was already approved before this one was made. An app that cannot
+ * ask its user twice proves the second yes above Rs 2,000 this way. Repeating a call with one ID never counts as two.
+ */
+export async function approvedBefore(db: Db, userId: string, confirmationId: string): Promise<boolean> {
+  const { confirmation: c } = schema;
+  const [now] = await db.select().from(c).where(and(eq(c.id, confirmationId), eq(c.userId, userId)));
+  if (!now) return false;
+  const [first] = await db.select({ id: c.id }).from(c).where(and(
+    eq(c.userId, userId), eq(c.cartId, now.cartId), eq(c.cartVersion, now.cartVersion), eq(c.payablePaise, now.payablePaise),
+    ne(c.id, now.id), isNotNull(c.approvedAt), sql`${c.approvedAt} < (select created_at from confirmation where id = ${now.id})`,
+  )).limit(1);
+  return first !== undefined;
 }
 
 /** Places the order for a confirmation whose approval is already saved. This never approves anything itself. */

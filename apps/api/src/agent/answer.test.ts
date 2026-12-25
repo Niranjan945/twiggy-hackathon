@@ -23,9 +23,9 @@ const user = (content: string): ModelMessage => ({ role: "user", content });
 const tool = (toolName: string, value: Json): ModelMessage => ({ role: "tool", content: [{ type: "tool-result", toolCallId: "c", toolName, output: { type: "json", value } }] });
 const outcome = (name: string, result: Json, ok = true): ToolOutcome => ({ name, result, ok });
 const ASKED = "Show me the menu of Tandoor Lane 9.";
-function check(text: string, over: { asked?: string; messages?: ModelMessage[]; outcomes?: ToolOutcome[]; cutShort?: boolean; earlier?: Json } = {}) {
-  const { asked = ASKED, messages = [tool("search_restaurants", SEARCH), user(asked), tool("get_menu", MENU)], outcomes = [outcome("get_menu", MENU)], cutShort = false, earlier } = over;
-  return checkAnswer({ text, asked, cutShort, outcomes, readDishes: read, facts: factsFrom(messages, 60_000), earlier: earlier ?? null, readMenu: async (id) => ({ R1: MENU, R2: OTHER_MENU })[id]! });
+function check(text: string, over: { asked?: string; messages?: ModelMessage[]; outcomes?: ToolOutcome[]; cutShort?: boolean; earlier?: Json; order?: Json; budget?: { limit: number; hard: boolean } } = {}) {
+  const { asked = ASKED, messages = [tool("search_restaurants", SEARCH), user(asked), tool("get_menu", MENU)], outcomes = [outcome("get_menu", MENU)], cutShort = false, earlier, order, budget } = over;
+  return checkAnswer({ text, asked, cutShort, outcomes, readDishes: read, facts: factsFrom(messages, (budget?.limit ?? 600) * 100), earlier: earlier ?? null, readMenu: async (id) => ({ R1: MENU, R2: OTHER_MENU })[id]!, readOrder: async () => order ?? null, budget: budget ?? null });
 }
 const problems = (text: string, messages = [user(ASKED), tool("get_menu", MENU)], about?: string) => findProblems(text, factsFrom(messages, 60_000), read, about);
 const row = (d: Json) => `| ${d.name} | ₹${d.price} | 4 ★ | dairy |`;
@@ -53,8 +53,8 @@ it("keeps up to three correct suggestions and adds the menu below them", async (
   const answer = await check(text);
   expect(answer.text.startsWith(`${text}\n\nFull menu of`)).toBe(true);
   expect(answer.problems).toEqual([]);
-  // Nobody asked for the menu, and nothing claims to be one.
-  expect((await check(text, { asked: "What is good at Tandoor Lane 9?" })).text).toBe(text);
+  // Nobody asked for the menu, so it is enough to say that this is not all of it.
+  expect((await check(text, { asked: "What is good at Tandoor Lane 9?" })).text).toBe(`${text}\n\nThat is only part of the menu: Tandoor Lane 9 has 22 dishes for you. Ask for the menu to see them all.`);
 });
 
 it("notices a size that this restaurant does not have, even if another one does", async () => {
@@ -101,6 +101,59 @@ it("notices wrong prices in sentences, lists, tables and under a heading", () =>
   }
 });
 
+it("does not let search results pass for a whole menu", async () => {
+  const asked = "What does Curry Point 4 have?";
+  const over = { asked, messages: [user(asked), tool("search_restaurants", SEARCH)], outcomes: [outcome("search_restaurants", SEARCH)] };
+  const claim = await check("Here is the full menu of Curry Point 4:\n- Aloo Paratha (Large): ₹180", over);
+  expect(claim.text).toBe(menuText(OTHER_MENU));
+  // No single restaurant to read the menu of: the search result says how much of it is shown.
+  const vague = await check("Here is the complete list: Aloo Paratha (Large) at ₹180.", over);
+  expect([vague.problems, vague.text]).toEqual([["not_complete"], expect.stringContaining("2 of 7 dishes that match")]);
+  // Offering the menu is not claiming to show it.
+  const offer = "Curry Point 4 has Aloo Paratha (Large) for ₹180. Would you like to see the full menu?";
+  expect((await check(offer, over)).text).toBe(offer);
+});
+
+const cartOf = (quantity: number) => ({ cart_id: "c", restaurant: { restaurant_id: "R1", name: "Tandoor Lane 9", is_open: true }, items: [{ dish_id: "D15", name: "Kadai Paneer (Regular)", quantity, unit_price: 270, line_price: 270 * quantity }], subtotal: 270 * quantity, fees: 0, discount: 0, total: 270 * quantity });
+
+it("accepts a total only if the server calculated it for the cart as it is now", async () => {
+  const messages = [tool("get_menu", MENU), tool("add_to_cart", cartOf(1)), tool("add_to_cart", cartOf(2))];
+  for (const text of ["Your total is ₹540.", "| **Total** | ₹540 |", "- Subtotal: ₹540\n- Fees: ₹0\n- **Grand Total: ₹540**", "The total budget is ₹600."]) expect([text, problems(text, messages)]).toEqual([text, []]);
+  // An older total, the price of another dish, and the model's own sums.
+  for (const text of ["Your total is ₹270.", "Your total is ₹340.", "Total: ₹810", "The new total would be ₹270"]) expect([text, problems(text, messages)]).toEqual([text, ["wrong_total"]]);
+  // Without a cart there is no total to state.
+  expect(problems("The total comes to ₹270.")).toEqual(["wrong_total"]);
+  expect(problems("The total is ₹2,700, above your ₹600 budget.", [tool("preview_order", { error: { code: "over_budget", total: 2700, limit: 600, over_by: 2100 } })])).toEqual([]);
+  const fixed = await check("Your total is ₹270.", { asked: "what is my total?", messages, outcomes: [outcome("view_cart", cartOf(2))] });
+  expect(fixed.text).toContain("Total: ₹540");
+});
+
+it("looks up the latest order instead of asking for its ID, and does not cancel anything", async () => {
+  const order = { order_id: "o", status: "PLACED", restaurant: "Tandoor Lane 9", items: cartOf(1).items, total: 270, can_cancel: true, minutes_until_delivery: 20 };
+  const ask = (text: string, asked: string, found?: Json) => check(text, { asked, messages: [user(asked)], outcomes: [], order: found });
+  // Nova's own words on 25 Dec.
+  const nova = "I still need the order ID to cancel it. If you don't have it, I can look up your recent orders, but I need confirmation that you placed one.";
+  const cancel = await ask(nova, "Please cancel the order I just placed.", order);
+  expect(cancel.text).toBe("This is your latest order.\nYour order from Tandoor Lane 9 is placed.\n- 1 x Kadai Paneer (Regular): ₹270\nTotal: ₹270\nAbout 20 minutes until delivery.\nDo you want me to cancel it?");
+  expect(cancel.saved).toBe(`${cancel.text}\n(order_id: o)`);
+  // Looking in the cart first, as Nova did, does not find an order either.
+  const looked = await check("I need your order ID to cancel it.", { asked: "Please cancel the order I just placed.", messages: [], outcomes: [outcome("view_cart", { items: [] })], order });
+  expect([looked.problems, looked.text]).toEqual([["asked_for_order_id"], cancel.text]);
+  expect((await ask(nova, "cancel my order", { ...order, status: "PREPARING", can_cancel: false })).text).toContain("It can no longer be cancelled.");
+  expect((await ask("Could you share the order number?", "Where is my order?", order)).text).not.toContain("cancel");
+  expect((await ask("Could you share the order number?", "Where is my order?")).text).toBe("You have no orders yet.");
+});
+
+it("states the budget when several portions are wanted and the model does not", async () => {
+  const outcomes: ToolOutcome[] = [], messages: ModelMessage[] = [], hard = { limit: 400, hard: true };
+  const ask = async (asked: string, text = "Which dishes would you like?", budget: typeof hard | undefined = hard) => (await check(text, { asked, messages, outcomes, budget })).text;
+  for (const asked of ["Order 10 paneer dishes for the office", "2 kadai paneer please", "biryani for two", "lunch for my family", "a dozen meals"]) expect([asked, await ask(asked)]).toEqual([asked, "Which dishes would you like?\n\nThe whole order has to stay within your ₹400 budget."]);
+  expect(await ask("biryani for two", undefined, { limit: 400, hard: false })).toContain("Your budget target is ₹400 for the whole order.");
+  for (const asked of ["something spicy under 300", "one kadai paneer", "food within 30 minutes"]) expect([asked, await ask(asked)]).toEqual([asked, "Which dishes would you like?"]);
+  expect(await ask("biryani for two", "That may go over your ₹400 budget.")).toBe("That may go over your ₹400 budget.");
+  expect((await check("Which one?", { asked: "biryani for two", messages, outcomes })).text).toBe("Which one?");
+});
+
 it("notices invented offers and a closed restaurant called open", () => {
   const asked = [user("apply the 50% off coupon GENIE50")];
   expect(problems("I can't apply it, but enter the coupon at checkout.", asked)).toEqual(["invented_offer"]);
@@ -116,7 +169,7 @@ it("replaces a wrong answer with the last tool's own result, and never with a gu
   const cart = { restaurant: { restaurant_id: "R1", name: "Tandoor Lane 9", is_open: true }, items: [{ dish_id: "D15", name: "Kadai Paneer (Regular)", quantity: 2, unit_price: 270, line_price: 540 }], subtotal: 540, fees: 0, discount: 0, total: 540 };
   const wrong = async (name: string, result: Json, ok = true) => (await check("Kadai Paneer (Regular) is ₹99.", { asked: "go on", messages: [tool(name, result)], outcomes: [outcome(name, result, ok)] })).text;
   expect(await wrong("add_to_cart", cart)).toBe("Your cart from Tandoor Lane 9:\n- 2 x Kadai Paneer (Regular): ₹540\nTotal: ₹540");
-  expect(await wrong("preview_order", { ...cart, delivery_address: "Pune", delivery_minutes: 20, needs_extra_confirmation: false })).toContain("Press the Approve button to order.");
+  expect(await wrong("preview_order", { ...cart, delivery_address: "Pune", delivery_minutes: 20, needs_extra_confirmation: false })).toContain("Say yes, or press the Approve button, to order.");
   expect(await wrong("track_order", { ...cart, restaurant: "Tandoor Lane 9", status: "OUT_FOR_DELIVERY", minutes_until_delivery: 5 })).toContain("is out for delivery.");
   expect(await wrong("search_restaurants", SEARCH)).toContain("Curry Point 4 (North Indian, rated 4.1), 2 of 7 dishes that match:");
   expect(await wrong("add_to_cart", { error: { code: "unsafe_dish" } }, false)).toBe(UNCHECKED);

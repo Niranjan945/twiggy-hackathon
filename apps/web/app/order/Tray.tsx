@@ -29,7 +29,7 @@ export function CartCard({ cart, busy, onQuantity, onReview, onMenu }: { cart: C
       ))}</ul>
       <Totals cart={cart} />
       {cart.budget && <div className={`gauge ${over > 0 ? "over" : ""}`}><i><b style={{ width: `${Math.min(100, (cart.total / cart.budget.limit) * 100)}%` }} /></i>
-        <p>{over > 0 ? `${rupees(over)} over your ${rupees(cart.budget.limit)} limit. Remove something to continue.` : `${rupees(cart.budget.limit - cart.total)} left of your ${rupees(cart.budget.limit)} limit`}</p></div>}
+        <p>{over > 0 ? `${rupees(over)} over your ${rupees(cart.budget.limit)} ${cart.budget.is_hard_limit ? "limit. Remove something to continue." : "budget. You can still order."}` : `${rupees(cart.budget.limit - cart.total)} left of your ${rupees(cart.budget.limit)} ${cart.budget.is_hard_limit ? "limit" : "budget"}`}</p></div>}
       {restaurant && !restaurant.is_open && <p className="problem">This restaurant has closed, so it can’t take the order.</p>}
       <button className="button go" disabled={busy || restaurant?.is_open === false || (over > 0 && cart.budget!.is_hard_limit)} onClick={onReview}>Review order</button>
       <p className="small">Nothing is ordered yet.</p>

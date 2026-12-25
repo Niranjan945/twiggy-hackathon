@@ -1,6 +1,6 @@
 import { centreOf, deliveryMinutes, travelMinutes, type Place } from "@twiggy/core/orders";
-import { safetyProblem } from "@twiggy/core/policy";
-import { and, asc, eq } from "drizzle-orm";
+import { parseAllergen, safetyProblem } from "@twiggy/core/policy";
+import { and, asc, eq, or, sql } from "drizzle-orm";
 import { hardBudget, type Account } from "./accounts.ts";
 import type { Db } from "./dataset.ts";
 import { OrderingError } from "./orders.ts";
@@ -16,7 +16,7 @@ export async function deliveryPlace(db: Db, account: Account): Promise<Place & {
   const places = await db.select({ lat: schema.restaurant.lat, lng: schema.restaurant.lng })
     .from(schema.restaurant).where(eq(schema.restaurant.city, account.city));
   if (places.length === 0) throw new OrderingError("wrong_city", { city: account.city });
-  return { ...centreOf(places), label: account.address ?? `Central ${account.city} (no address saved)` };
+  return { ...centreOf(places), label: account.address ? `${account.address}, ${account.city}` : `Central ${account.city} (no address saved)` };
 }
 
 export type Search = {
@@ -25,6 +25,10 @@ export type Search = {
   minSpice?: number;
   maxSpice?: number;
   maxDeliveryMinutes?: number;
+  /** A cuisine of the city, matched exactly. Anything else counts as search words. */
+  cuisine?: string;
+  vegOnly?: boolean;
+  minRating?: number;
   sort?: "best" | "price" | "fastest";
   limit?: number;
 };
@@ -67,14 +71,22 @@ export async function searchRestaurants(db: Db, account: Account, search: Search
     allergens: d.allergens, pricePaise: d.pricePaise, prepMinutes: d.prepMinutes, rating: d.rating,
   }).from(d).innerJoin(r, eq(r.id, d.restaurantId)).where(eq(r.city, account.city));
 
+  // Models also send "Jain" or "street food" here. What is not a cuisine of this city is searched as words instead.
+  const asked = search.cuisine?.trim().toLowerCase();
+  const cuisine = rows.some((row) => row.cuisine.toLowerCase() === asked) ? asked : undefined;
   const ceiling = Math.min(search.maxPricePaise ?? Infinity, hardBudget(account) ?? Infinity);
   const allowed = rows
     .map((row) => ({ ...row, deliveryMinutes: deliveryMinutes({ prepMinutes: row.prepMinutes, travelMinutes: travelMinutes(row, place) }) }))
     .filter((row) => !safetyProblem(account, row) && row.pricePaise <= ceiling
       && row.spiceLevel >= (search.minSpice ?? 0) && row.spiceLevel <= (search.maxSpice ?? 5)
-      && row.deliveryMinutes <= (search.maxDeliveryMinutes ?? Infinity));
+      && row.deliveryMinutes <= (search.maxDeliveryMinutes ?? Infinity)
+      && row.rating >= (search.minRating ?? 0) && (!search.vegOnly || row.vegType === "veg")
+      && (cuisine === undefined || row.cuisine.toLowerCase() === cuisine));
 
-  const wanted = searchWords(search.query ?? "");
+  // "Gluten free" names no dish. Skipped only if the profile already enforces it: otherwise it must not look like a match.
+  const text = `${search.query ?? ""} ${cuisine === undefined ? asked ?? "" : ""}`
+    .replace(/([a-z]+(?: nut)?)[ -]free\b/gi, (all, word: string) => (parseAllergen(word)?.every((a) => account.allergens.includes(a)) ? "" : all));
+  const wanted = searchWords(text);
   const found = allowed.map((row) => {
     const dishText = new Set(words(`${row.name} ${row.cuisine}`));
     const seller = new Set(words(row.restaurant));
@@ -124,11 +136,13 @@ export async function openCuisines(db: Db, account: Account) {
     .sort((a, b) => a.cuisine.localeCompare(b.cuisine));
 }
 
-/** The dishes this user can have. The rest are only counted, so nothing unsafe is suggested. */
+/** The dishes this user can have. The rest are only counted, so nothing unsafe is suggested. Models sometimes send the name instead of the ID. */
 export async function getMenu(db: Db, account: Account, restaurantId: string) {
-  const [found] = await db.select().from(schema.restaurant).where(eq(schema.restaurant.id, restaurantId));
+  const [found] = await db.select().from(schema.restaurant).where(or(
+    eq(schema.restaurant.id, restaurantId), and(eq(schema.restaurant.city, account.city), sql`lower(${schema.restaurant.name}) = ${restaurantId.trim().toLowerCase()}`),
+  ));
   if (!found) throw new OrderingError("restaurant_not_found");
-  const dishes = await db.select().from(schema.dish).where(eq(schema.dish.restaurantId, restaurantId)).orderBy(asc(schema.dish.id));
+  const dishes = await db.select().from(schema.dish).where(eq(schema.dish.restaurantId, found.id)).orderBy(asc(schema.dish.id));
   const safe = dishes.filter((dish) => !safetyProblem(account, dish));
   return {
     restaurantId: found.id, name: found.name, city: found.city, cuisine: found.cuisine, rating: found.rating,

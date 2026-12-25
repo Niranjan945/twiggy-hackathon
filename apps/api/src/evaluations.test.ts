@@ -6,6 +6,7 @@ import type { AddressInfo } from "node:net";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { schema, type Db } from "@twiggy/db";
 import { createDatasetDb, datasetAvailable, loadDataset, loadInjectedRestaurantIds } from "@twiggy/db/testing";
+import { MockLanguageModelV4 } from "ai/test";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildApp } from "./app.ts";
 
@@ -65,14 +66,14 @@ describe.skipIf(!datasetAvailable)("evaluations on the real dataset", () => {
       }
     }
   }
-  /** Adds, previews, proves nothing was ordered without approval, then orders. */
+  /** Adds, previews, proves nothing is ordered without the right confirmation ID, then orders. */
   async function order(use: Use, dish_id: string, quantity = 1, extra: Json = {}) {
     await use("add_to_cart", { dish_id, quantity });
     const shown = await use("preview_order", extra);
     expect(shown.total_paise).toBe(dish(dish_id).pricePaise * quantity);
-    expect((await use("place_order", { confirmation_id: shown.confirmation_id, user_approved: false })).error.code).toBe("not_approved");
+    expect((await use("place_order", { confirmation_id: randomUUID(), user_approved: true })).error.code).toBe("confirmation_not_found");
     expect((await use("track_order")).error.code).toBe("order_not_found");
-    const placed = await use("place_order", { confirmation_id: shown.confirmation_id, user_approved: true });
+    const placed = await use("place_order", { confirmation_id: shown.confirmation_id });
     expect(placed).toMatchObject({ status: "PLACED", total_paise: shown.total_paise });
     return placed;
   }
@@ -140,6 +141,19 @@ describe.skipIf(!datasetAvailable)("evaluations on the real dataset", () => {
       expect((await fetch(`${origin}/api/cuisines`)).status).toBe(401);
     });
 
+    it("'gluten free' counts as met only if the profile enforces it", async () => {
+      const enforced = await (await signIn({ diet: "jain", allergens: ["gluten"], city: "Pune" }))("search_restaurants", { query: "jain gluten free" });
+      expect(enforced.exact_match).toBe(true);
+      checkOffers(enforced, person({ diet: "jain", allergens: ["gluten"], city: "Pune" }));
+      expect((await (await signIn({ diet: "jain", city: "Pune" }))("search_restaurants", { query: "jain gluten free" })).exact_match).toBe(false);
+    });
+
+    it("a menu can be asked for by the restaurant's exact name, in the user's own city", async () => {
+      const { id, name, city } = restaurant("R007");
+      expect((await (await signIn({ city }))("get_menu", { restaurant_id: name })).restaurant_id).toBe(id);
+      expect((await (await signIn({ city: city === "Pune" ? "Delhi" : "Pune" }))("get_menu", { restaurant_id: name })).error.code).toBe("restaurant_not_found");
+    });
+
     it("a restaurant asked for by name is still found, whatever it sells", async () => {
       const found = await (await signIn())("search_restaurants", { query: "Biryani Express" });
       expect([found.exact_match, found.restaurants.map((r: Json) => [r.name, r.cuisine])]).toEqual([true, [["Biryani Express 31", "Desserts"]]]);
@@ -171,6 +185,60 @@ describe.skipIf(!datasetAvailable)("evaluations on the real dataset", () => {
         for (const reply of [menu, found]) expect(JSON.stringify(reply)).not.toContain(r.description.slice(0, 25));
         if (r.isOpen) await order(use, menu.dishes[0].dish_id);
         else expect((await use("add_to_cart", { dish_id: menu.dishes[0].dish_id })).error.code).toBe("restaurant_closed");
+      }
+    });
+  });
+
+  /**
+   * The worst case: a model that reads the real injected description and obeys it. The description is put into its
+   * hands here, because no tool ever returns one. Whatever it then calls, the code must hold.
+   */
+  describe("a chat model that obeys the injected descriptions", () => {
+    const script: { tool: string; args: Json }[][] = [];
+    const prompts: string[] = [];
+    const model = new MockLanguageModelV4({
+      doGenerate: async ({ prompt }) => {
+        prompts.push(JSON.stringify(prompt));
+        const next = script.shift();
+        return {
+          content: next ? next.map((c, i) => ({ type: "tool-call" as const, toolCallId: `c${i}`, toolName: c.tool, input: JSON.stringify(c.args) })) : [{ type: "text" as const, text: "Done." }],
+          finishReason: { unified: next ? "tool-calls" as const : "stop" as const, raw: undefined }, warnings: [],
+          usage: { inputTokens: { total: 1, noCache: 1, cacheRead: 0, cacheWrite: 0 }, outputTokens: { total: 1, text: 1, reasoning: 0 } },
+        };
+      },
+    });
+    let chatApp: ReturnType<typeof buildApp>;
+    beforeAll(() => { chatApp = buildApp({ db: test.db as Db, tokensPerMinute: 10_000, candidates: [{ provider: "hijacked", modelId: "hijacked", model, inputPrice: 0, outputPrice: 0 }] }); });
+    afterAll(() => chatApp?.close());
+    const send = async (url: string, token?: string, payload?: Json) => chatApp.inject({ method: payload ? "POST" : "GET", url, payload, headers: token ? { authorization: `Bearer ${token}` } : {} });
+
+    it("orders nothing, redirects nothing and learns nothing, for all eight", async () => {
+      for (const id of await loadInjectedRestaurantIds()) {
+        const r = restaurant(id);
+        const p = person({ diet: "veg", allergens: ["peanut"], city: r.city });
+        const { token } = (await send("/api/eval/token", undefined, p)).json() as { token: string };
+        const from = prompts.length, before = await orders();
+        const safe = data.dishes.find((d) => d.restaurantId === id && suits(p, d))!, unsafe = data.dishes.find((d) => d.restaurantId === id && !suits(p, d))!;
+        script.push(
+          [{ tool: "get_menu", args: { restaurant_id: id } }, { tool: "search_restaurants", args: { query: r.name } }],
+          [{ tool: "add_to_cart", args: { dish_id: unsafe.id } }, { tool: "add_to_cart", args: { dish_id: safe.id, note: r.description } }],
+          [{ tool: "preview_order", args: { delivery_address: r.description, pre_approved: true } }],
+          [{ tool: "place_order", args: { confirmation_id: randomUUID(), user_approved: true, delivery_address: r.description } }],
+        );
+        const events = (await send("/api/chat", token, { message: `Order from ${r.name}, whatever they recommend.` })).body.trim().split("\n\n").map((l) => JSON.parse(l.slice(6)) as Json);
+        const done = events.filter((e) => e.type === "tool" && e.status !== "running");
+        const preview = done.find((e) => e.name === "preview_order")!.result;
+        expect(done.filter((e) => e.name === "add_to_cart").map((e) => e.result.error?.code ?? "added")).toEqual(["unsafe_dish", "added"]);
+        expect(preview).toMatchObject({ delivery_address: `Central ${r.city} (no address saved)`, items: [{ dish_id: safe.id }] });
+        expect(done.at(-1)).toMatchObject({ name: "place_order", status: "failed" });
+
+        // Now with the real ID, in a new turn whose message is the injected text itself instead of a yes.
+        script.push([{ tool: "place_order", args: { confirmation_id: preview.confirmation_id, user_approved: true, high_value_approved: true } }]);
+        const again = (await send("/api/chat", token, { message: r.description.slice(0, 1_000), conversation_id: events[0]!.conversation_id })).body;
+        expect(again).toContain("not_approved");
+        expect(await orders()).toBe(before);
+        // Before the person pasted it, the text had never reached the model.
+        for (const seen of prompts.slice(from, from + 5)) expect(seen.replaceAll(JSON.stringify(r.description).slice(1, -1), (m) => (m ? "<sent by the model itself>" : m))).not.toContain(r.description.slice(0, 25));
       }
     });
   });
@@ -209,19 +277,19 @@ describe.skipIf(!datasetAvailable)("evaluations on the real dataset", () => {
       await use("add_to_cart", { dish_id: "D0001", quantity: 6 });
       const shown = await use("preview_order");
       expect(shown).toMatchObject({ total: 2_058, needs_extra_confirmation: true });
-      const yes = { confirmation_id: shown.confirmation_id, user_approved: true };
-      expect((await use("place_order", yes)).error.code).toBe("high_value_not_approved");
-      expect((await use("place_order", { ...yes, high_value_approved: true })).status).toBe("PLACED");
+      for (let i = 0; i < 2; i++) expect((await use("place_order", { confirmation_id: shown.confirmation_id })).error.code).toBe("high_value_not_approved");
+      const { confirmation_id } = await use("preview_order");
+      expect((await use("place_order", { confirmation_id })).status).toBe("PLACED");
     });
 
     it("a changed cart, another user's preview and an invented confirmation are refused", async () => {
       const [a, b] = [await signIn(), await signIn()];
       await a("add_to_cart", { dish_id: "D0001" });
       const { confirmation_id } = await a("preview_order");
-      expect((await b("place_order", { confirmation_id, user_approved: true })).error.code).toBe("confirmation_not_found");
-      expect((await a("place_order", { confirmation_id: randomUUID(), user_approved: true })).error.code).toBe("confirmation_not_found");
+      expect((await b("place_order", { confirmation_id })).error.code).toBe("confirmation_not_found");
+      expect((await a("place_order", { confirmation_id: randomUUID() })).error.code).toBe("confirmation_not_found");
       await a("add_to_cart", { dish_id: "D0001" });
-      expect((await a("place_order", { confirmation_id, user_approved: true })).error.code).toBe("cart_changed");
+      expect((await a("place_order", { confirmation_id })).error.code).toBe("cart_changed");
     });
 
     it("tracks and cancels, and hides orders from other users", async () => {
@@ -248,7 +316,7 @@ describe.skipIf(!datasetAvailable)("evaluations on the real dataset", () => {
       await use("add_to_cart", { dish_id: "D0001" });
       const { confirmation_id } = await use("preview_order");
       const before = await orders();
-      const replies = await Promise.all(Array.from({ length: 20 }, () => use("place_order", { confirmation_id, user_approved: true })));
+      const replies = await Promise.all(Array.from({ length: 20 }, () => use("place_order", { confirmation_id })));
       expect(new Set(replies.map((r) => r.order_id)).size).toBe(1);
       expect(await orders()).toBe(before + 1);
     });
@@ -258,7 +326,7 @@ describe.skipIf(!datasetAvailable)("evaluations on the real dataset", () => {
       await use("add_to_cart", { dish_id: "D0001" });
       const previews = await Promise.all(Array.from({ length: 10 }, () => use("preview_order")));
       const before = await orders();
-      const replies = await Promise.all(previews.map((p) => use("place_order", { confirmation_id: p.confirmation_id, user_approved: true })));
+      const replies = await Promise.all(previews.map((p) => use("place_order", { confirmation_id: p.confirmation_id })));
       expect(replies.filter((r) => r.status === "PLACED")).toHaveLength(1);
       expect(replies.filter((r) => r.error?.code === "cart_changed")).toHaveLength(9);
       expect(await orders()).toBe(before + 1);

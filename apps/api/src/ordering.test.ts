@@ -313,7 +313,11 @@ describe("MCP over Streamable HTTP", () => {
     expect(tools.map((t) => t.name).sort()).toEqual(["add_to_cart", "cancel_order", "get_menu", "place_order", "preview_order", "search_restaurants", "track_order", "view_cart"]);
     expect(Object.keys(operations)).toHaveLength(8);
     expect(tools.every((t) => t.description && t.inputSchema.type === "object")).toBe(true);
-    expect(tools.find((t) => t.name === "place_order")!.inputSchema.required).toEqual(["confirmation_id"]);
+    // Exactly the official contract: a model has no argument to claim an approval with.
+    const place = tools.find((t) => t.name === "place_order")!.inputSchema;
+    expect([place.required, Object.keys(place.properties!)]).toEqual([["confirmation_id"], ["confirmation_id"]]);
+    // The client compares every answer in these tests with the output schema.
+    for (const t of tools) expect([t.name, t.outputSchema?.type, (t.outputSchema?.required as string[] | undefined)?.length]).toEqual([t.name, "object", expect.any(Number)]);
     await client.close();
   });
 
@@ -326,10 +330,25 @@ describe("MCP over Streamable HTTP", () => {
     await use("add_to_cart", { dish_id: best.dishes[0].dish_id, quantity: 2 });
     expect((await use("view_cart")).data).toEqual((await call("GET", "/api/cart", token)).body);
     const shown = await use("preview_order");
-    const placed = await use("place_order", { confirmation_id: shown.data.confirmation_id, user_approved: true });
+    const placed = await use("place_order", { confirmation_id: shown.data.confirmation_id });
     expect(placed).toMatchObject({ isError: false, data: { status: "PLACED", total: 400 } });
     expect((await use("track_order")).data.order_id).toBe(placed.data.order_id);
     expect((await use("cancel_order", { order_id: placed.data.order_id })).data.status).toBe("CANCELLED");
+    await client.close();
+  });
+
+  it("reads null as left out for optional inputs only", async () => {
+    const { client, use } = await connect(await newUser());
+    expect((await use("search_restaurants", { query: null, max_price: null, sort: null, limit: null })).data.exact_match).toBe(true);
+    await use("add_to_cart", { dish_id: "D0004" });
+    const { confirmation_id } = (await use("preview_order", { max_total: null })).data;
+    for (const args of [{ confirmation_id: null }, {}, { user_approved: true }]) {
+      const refused = await client.callTool({ name: "place_order", arguments: args }).catch((error: Error) => ({ isError: true, error }));
+      expect(refused.isError).toBe(true);
+    }
+    expect((await use("track_order", { order_id: null })).data.error.code).toBe("order_not_found");
+    await use("place_order", { confirmation_id });
+    expect((await use("track_order", { order_id: null })).data.status).toBe("PLACED");
     await client.close();
   });
 
@@ -339,7 +358,7 @@ describe("MCP over Streamable HTTP", () => {
     await a.use("add_to_cart", { dish_id: "D0004" });
     expect((await b.use("view_cart")).data.items).toEqual([]);
     const { confirmation_id } = (await a.use("preview_order")).data;
-    expect((await b.use("place_order", { confirmation_id, user_approved: true })).data.error.code).toBe("confirmation_not_found");
+    expect((await b.use("place_order", { confirmation_id })).data.error.code).toBe("confirmation_not_found");
     await a.client.close();
     await b.client.close();
   });
@@ -360,7 +379,7 @@ describe("MCP over Streamable HTTP", () => {
         await app.use("add_to_cart", { dish_id: "D0004", quantity });
         return (await app.use("preview_order")).data.confirmation_id as string;
       };
-      // The model always claims every approval.
+      // A model that claims every approval gains nothing: these arguments do not exist.
       const claim = (confirmation_id: string) => app.use("place_order", { confirmation_id, user_approved: true, high_value_approved: true });
       return { ...app, questions, prepare, claim };
     }
@@ -398,36 +417,115 @@ describe("MCP over Streamable HTTP", () => {
       await app.client.close();
     });
 
-    it("refuses a real account whose app cannot ask, whatever the model claims", async () => {
-      const { token, userId } = await realUser();
-      for (const mode of ["auto", "legacy"] as const) {
-        const app = await connect(await issueToken(db, userId), { versionNegotiation: { mode } });
-        await app.use("add_to_cart", { dish_id: "D0004" });
-        const { confirmation_id } = (await app.use("preview_order")).data;
-        const claim = () => app.use("place_order", { confirmation_id, user_approved: true, high_value_approved: true });
-        const before = await orderCount();
-        expect((await claim()).data.error.code).toBe("approval_not_possible");
-        expect(await orderCount()).toBe(before);
-        await call("POST", `/api/confirmations/${confirmation_id}/approve`, token, {});
-        expect((await claim()).data.status).toBe("PLACED");
-        await app.client.close();
-      }
-    });
-
     it("lets a real account order when its person accepts", async () => {
       const app = await appWithPerson((await realUser()).token, [true]);
       expect((await app.claim(await app.prepare())).data.status).toBe("PLACED");
       await app.client.close();
     });
 
-    it("needs the flag from a test account whose client cannot ask", async () => {
-      const { client, use } = await connect(await newUser());
-      await use("add_to_cart", { dish_id: "D0004" });
-      const { confirmation_id } = (await use("preview_order")).data;
-      expect((await use("place_order", { confirmation_id })).data.error.code).toBe("not_approved");
-      expect((await use("place_order", { confirmation_id, user_approved: true })).data.status).toBe("PLACED");
+    // The official contract, for every kind of account: Claude Desktop, Cursor and the organisers' tests cannot be asked.
+    describe.each(["evaluator", "standard"] as const)("an app that cannot ask, %s account", (kind) => {
+      const connected = async (over = {}, mode: "auto" | "legacy" = "auto") => connect(kind === "standard" ? (await realUser()).token : await newUser(over), { versionNegotiation: { mode } });
+
+      it.each(["auto", "legacy"] as const)("orders once with just a valid confirmation ID (%s protocol)", async (mode) => {
+        const { client, use } = await connected({}, mode);
+        await use("add_to_cart", { dish_id: "D0004" });
+        const { confirmation_id } = (await use("preview_order")).data;
+        const before = await orderCount();
+        const placed = (await use("place_order", { confirmation_id })).data;
+        expect(placed).toMatchObject({ status: "PLACED", total: 100 });
+        // Used up: a repeat returns that order and creates nothing, also after the cart was filled again.
+        await use("add_to_cart", { dish_id: "D0004" });
+        expect((await use("place_order", { confirmation_id })).data.order_id).toBe(placed.order_id);
+        expect(await orderCount()).toBe(before + 1);
+        await client.close();
+      });
+
+      it("refuses missing, invented, altered, foreign, outdated and expired IDs", async () => {
+        const [{ client, use }, other] = [await connected(), await connected()];
+        await use("add_to_cart", { dish_id: "D0004" });
+        const before = await orderCount();
+        const { confirmation_id } = (await use("preview_order")).data;
+        const code = async (id: unknown, by = use) => (await by("place_order", { confirmation_id: id })).data.error.code;
+        const altered = confirmation_id.slice(0, -1) + (confirmation_id.endsWith("0") ? "1" : "0");
+        expect([await code(randomUUID()), await code(altered), await code(confirmation_id, other.use)]).toEqual(Array(3).fill("confirmation_not_found"));
+        for (const args of [{}, { confirmation_id: "" }, { confirmation_id: "approved" }, { user_approved: true }]) {
+          expect(await client.callTool({ name: "place_order", arguments: args }).then((r) => r.isError, () => true)).toBe(true);
+        }
+        await use("add_to_cart", { dish_id: "D0004" });
+        expect(await code(confirmation_id)).toBe("cart_changed");
+        const second = (await use("preview_order")).data.confirmation_id;
+        await test.sql("update confirmation set expires_at = clock_timestamp() where id = $1", [second]);
+        expect(await code(second)).toBe("confirmation_expired");
+        expect(await orderCount()).toBe(before);
+        await client.close();
+        await other.client.close();
+      });
+
+      it("asks twice above Rs 2,000: a repeat, or a preview from before the first yes, is not a second yes", async () => {
+        const { client, use } = await connected();
+        await use("add_to_cart", { dish_id: "D0004", quantity: 21 });
+        const [first, early] = [(await use("preview_order")).data, (await use("preview_order")).data];
+        const before = await orderCount();
+        for (const id of [first, first, early].map((p) => p.confirmation_id)) {
+          const { error } = (await use("place_order", { confirmation_id: id, high_value_approved: true })).data;
+          expect(error).toMatchObject({ code: "high_value_not_approved", message: expect.stringContaining("call preview_order again") });
+        }
+        expect(await orderCount()).toBe(before);
+        // Another cart is another order, so it starts again at the first yes.
+        await use("add_to_cart", { dish_id: "D0004" });
+        const changed = (await use("preview_order")).data.confirmation_id;
+        expect((await use("place_order", { confirmation_id: changed })).data.error.code).toBe("high_value_not_approved");
+        const again = (await use("preview_order")).data.confirmation_id;
+        expect((await use("place_order", { confirmation_id: again })).data).toMatchObject({ status: "PLACED", total: 2_200 });
+        expect(await orderCount()).toBe(before + 1);
+        await client.close();
+      });
+
+      it("still rechecks diet, allergens and opening after the preview", async () => {
+        const { client, use } = await connected();
+        await use("add_to_cart", { dish_id: "D0004" });
+        const { confirmation_id } = (await use("preview_order")).data;
+        await test.sql("update dish set veg_type = 'nonveg', jain_friendly = false where id = 'D0004'");
+        const unsafe = (await use("place_order", { confirmation_id })).data.error.code;
+        await test.sql("update dish set veg_type = 'veg', jain_friendly = true where id = 'D0004'");
+        await test.sql("update restaurant set is_open = false where id = 'R001'");
+        const closed = (await use("place_order", { confirmation_id })).data.error.code;
+        await test.sql("update restaurant set is_open = true where id = 'R001'");
+        expect([unsafe, closed]).toEqual(["unsafe_dish", "restaurant_closed"]);
+        await client.close();
+      });
+    });
+
+    it("gives a test account no way around its hard budget", async () => {
+      const { client, use } = await connect(await newUser({ budget: 150 }));
+      await use("add_to_cart", { dish_id: "D0004", quantity: 2 });
+      expect((await use("preview_order")).data.error.code).toBe("over_budget");
       await client.close();
     });
+  });
+
+  it("filters by cuisine, veg, rating, price and delivery time, over MCP and REST", async () => {
+    const token = await newUser({ diet: "nonveg" });
+    const { client, use } = await connect(token);
+    const dishes = (r: Json): Json[] => r.restaurants.flatMap((x: Json) => x.dishes.map((d: Json) => ({ ...d, cuisine: x.cuisine })));
+    const all = dishes((await use("search_restaurants", { limit: 10 })).data);
+    const { cuisine, rating } = all[0]!;
+    const some = async (args: Json, ok: (d: Json) => boolean) => {
+      const found = dishes((await use("search_restaurants", { limit: 10, ...args })).data);
+      expect([args, found.length > 0, found.every(ok)]).toEqual([args, true, true]);
+      const query = new URLSearchParams(Object.entries({ limit: 10, ...args }).map(([k, v]) => [k, String(v)]));
+      expect(dishes((await call("GET", `/api/restaurants?${query}`, token)).body)).toEqual(found);
+    };
+    await some({ cuisine: cuisine.toUpperCase() }, (d) => d.cuisine === cuisine);
+    await some({ veg_only: true }, (d) => d.veg_type === "veg");
+    await some({ min_rating: rating }, (d) => d.rating >= rating);
+    await some({ max_price: 100 }, (d) => d.price <= 100);
+    await some({ max_delivery_minutes: 1_440 }, (d) => d.delivery_minutes <= 1_440);
+    expect((await use("search_restaurants", { cuisine: "Klingon" })).data).toMatchObject({ exact_match: false, restaurants: [] });
+    // A real model sent a diet as the cuisine and then said that nothing exists.
+    expect((await use("search_restaurants", { cuisine: "Jain" })).data.exact_match).toBe(true);
+    await client.close();
   });
 
   it("refuses unknown browser origins", async () => {

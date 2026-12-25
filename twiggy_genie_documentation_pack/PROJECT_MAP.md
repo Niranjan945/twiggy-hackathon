@@ -28,7 +28,7 @@ flowchart LR
 | Search, menu | `packages/db/src/catalogue.ts` | Diet, allergens and budget; descriptions are never returned |
 | Change the cart | `carts.ts`, then `changeCart` in `orders.ts` | One restaurant per cart |
 | Preview | `checkout.ts` | Frozen copy, 10 minutes |
-| Approve | Web button, or `apps/api/src/approval.ts` | TD-42, TD-43 |
+| Approve | Web button or a typed yes (`agent/yes.ts`); for MCP `apps/api/src/approval.ts` | TD-43, TD-53 |
 | Place | `placeOrder` in `orders.ts` | One order per confirmation, checked again by database triggers |
 | Track, cancel | `checkout.ts`, `packages/core/src/orders` | Status comes from elapsed time |
 
@@ -46,8 +46,8 @@ flowchart LR
 
 ## Open risks found in the 23 December audit
 
-1. The official Round 2 brief has not been read; most of the contract comes from our own summary.
-2. `place_order` with only a confirmation ID is refused (`not_approved`).
+1. Fixed on 25 December: the official brief was supplied, and the contract follows it (TD-53).
+2. Fixed on 25 December: `place_order` with only a confirmation ID was refused (TD-43).
 3. Fixed on 24 December: `POST /api/eval/token` refused profiles without a budget (TD-46).
 4. No signup or login, nothing deployed, Neon empty.
 5. Only 3 of the 40 sample requests have been tried with a real model.

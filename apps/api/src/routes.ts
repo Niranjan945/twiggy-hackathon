@@ -1,8 +1,9 @@
-import { DIETS, parseAllergen, type Allergen } from "@twiggy/core/policy";
+import { DIETS } from "@twiggy/core/policy";
 import { MAX_PAISE } from "@twiggy/core/pricing";
-import { approveConfirmation, createEvaluator, findCity, listCities, openCuisines, type Db } from "@twiggy/db";
+import { approveConfirmation, createEvaluator, openCuisines, type Db } from "@twiggy/db";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
+import { knownAllergens, knownCity } from "./auth.ts";
 import { ApiError } from "./errors.ts";
 import { operations, toPaise, type Context, type OperationName } from "./operations.ts";
 
@@ -16,7 +17,7 @@ const evaluatorInput = z.object({
 
 /** Query strings are text, so turn numbers back into numbers. The operation still validates them. */
 const fromQuery = (query: unknown) => Object.fromEntries(Object.entries(query as Record<string, unknown>)
-  .map(([key, value]) => [key, key !== "query" && typeof value === "string" && /^\d+(\.\d+)?$/.test(value) ? Number(value) : value]));
+  .map(([key, value]) => [key, value === "true" || value === "false" ? value === "true" : key !== "query" && typeof value === "string" && /^\d+(\.\d+)?$/.test(value) ? Number(value) : value]));
 const params = (request: FastifyRequest) => request.params as Record<string, string>;
 const body = (request: FastifyRequest) => (request.body ?? {}) as Record<string, unknown>;
 
@@ -26,16 +27,9 @@ export function registerRoutes(app: FastifyInstance, options: { db: Db; contextF
   /** Competition contract. Public, so it is limited by address. */
   app.post("/api/eval/token", { config: { rateLimit: { max: options.tokensPerMinute, timeWindow: "1 minute" } } }, async (request) => {
     const input = evaluatorInput.parse(request.body);
-    const allergens = new Set<Allergen>();
-    for (const word of input.allergens) {
-      const known = parseAllergen(word);
-      // Ignoring it would be dangerous: the user would believe they are protected.
-      if (!known) throw new ApiError(400, "unknown_allergen", `We cannot check for this allergen: ${word}`);
-      for (const allergen of known) allergens.add(allergen);
-    }
-    const city = await findCity(db, input.city);
-    if (!city) throw new ApiError(400, "unknown_city", "We have no restaurants in this city.", { cities: await listCities(db) });
-    return { token: await createEvaluator(db, { diet: input.diet, allergens: [...allergens], city, budgetPaise: input.budget == null ? null : toPaise(input.budget) }) };
+    const allergens = knownAllergens(input.allergens);
+    const city = await knownCity(db, input.city);
+    return { token: await createEvaluator(db, { diet: input.diet, allergens, city, budgetPaise: input.budget == null ? null : toPaise(input.budget) }) };
   });
 
   const serve = (method: "GET" | "POST", url: string, name: OperationName, input: (request: FastifyRequest) => unknown) =>

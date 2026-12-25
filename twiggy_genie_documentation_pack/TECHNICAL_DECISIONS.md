@@ -2,6 +2,35 @@
 
 Each entry: decision, status, reason, consequences. Status is one of **Accepted**, **Proposed (needs PoC)** or **Superseded**. Newest first.
 
+## TD-54 — Sign-up and login without Better Auth
+**Status:** Proposed. **Date:** 25 Dec 2026. Replaces the choice of Better Auth for the submission.
+- Email and password in our own code (`apps/api/src/auth.ts`, `packages/db/src/passwords.ts`): scrypt with N=2^15, r=8, p=3 and a random salt. It uses the existing `user`, `account`, `profile` and `access_token` tables, so it needs no migration and no new grants for the restricted login.
+- A login returns the same `twg_` bearer token that `/mcp` accepts. Better Auth would have added cookies, a second kind of session and a dependency one day before the deadline.
+- Test accounts stay separate: no password, no profile changes, no extra tokens.
+- Not built: checking the email address, resetting a password, Google sign-in. The login limit per email is kept in the memory of one server, so it does not add up over several. Someone can use up another person's ten attempts and block their login for 15 minutes.
+- Changing only the city clears the address. Distances use the centre of the city, because addresses are not turned into coordinates.
+
+## TD-53 — Aligned with the official brief
+**Status:** Proposed (built locally, waiting for review). **Date:** 25 Dec 2026.
+The full problem statement replaces our earlier notes.
+- **A typed "yes" approves in Genie's chat.** Code reads it, not the model (`apps/api/src/agent/yes.ts`): the whole message must be a yes, and it must answer a preview whose total was in the message just before. Above ₹2,000 the server asks again by itself. If the model does not state the total, the server adds the preview.
+- **MCP approval:** see TD-43.
+- **Output schemas** for all eight tools (`apps/api/src/outputs.ts`). Extra fields are allowed.
+- **Search filters** the brief names and we lacked: `cuisine`, `veg_only`, `min_rating`.
+- **Evaluations run to the end:** suggest, preview, yes, order (`apps/api/evals/live.ts`).
+- Not built: sign-up and login (M1), deployment, a public repository.
+
+## TD-52 — Null arguments, slow providers, totals and order IDs
+**Status:** Proposed (built locally, waiting for review). **Date:** 25 Dec 2026.
+Follows from tests with the real models.
+- **Null means left out, in nine optional inputs only:** the seven of `search_restaurants`, `preview_order.max_total` and `track_order.order_id`. Groq's model writes `{"order_id": null}`, and Groq then refused its own answer with 400 `tool_use_failed`. Required fields, and fields with a default such as `user_approved`, still refuse null. The published tool schemas now allow null there; names, required fields and results are unchanged.
+- **`tool_use_failed` is a malformed tool call**, not a wrong setting: one retry, then the next provider.
+- **A provider that times out is skipped for the rest of the turn** and asked again in the next one. Before, each step waited 30 seconds again.
+- **Totals:** an amount called a total must be the server's total of the current cart or of an order. A claim to be the full menu after a search is replaced, and an answer that names one to three dishes of a menu says that it is only a part.
+- **Latest order:** if the model asks for an order ID without having looked, the server looks the order up and shows it. It never cancels by itself.
+- **Budget:** if someone wants several portions and the answer does not mention the budget, the server adds it. Budget enforcement is unchanged.
+- Limits: noticing a request for several portions, or a question for an order ID, works on English words only. Matching names and amounts proves nothing about ingredients, allergens or ratings that a model describes in its own words.
+
 ## TD-51 — The server writes menus and checks every answer
 **Status:** Accepted. **Date:** 25 Dec 2026.
 With real models, Groq showed 14 of 22 dishes as the menu and made up two sizes; Bedrock called 8 of 22 "the full menu". The model had received every dish and stopped normally, so this is model behaviour, and it changes from run to run. A prompt cannot rule it out.
@@ -45,18 +74,18 @@ PostgreSQL allows a row lock only with UPDATE on the table, so the app's login h
 **Status:** Accepted. **Date:** 23 Dec 2026.
 The database refuses to delete a user who has orders, even for the owner, and the app cannot delete any user. `deactivateAccount` removes the name, email, address and sign-in data and keeps the orders. Cost: the address inside past orders and chat messages stay until the owner erases them on request.
 
-## TD-43 — The server asks the person, not the model
-**Status:** Accepted, except the rule for test accounts, which is **Proposed (needs the organisers' contract)**. **Date:** 23 Dec 2026.
-`place_order` only runs with an approval already saved on the server. The tool's `user_approved` flag is a model's claim.
-- **The MCP app can ask its user** (elicitation, protocol 2026-07-28): the server sends the saved order to the app, which shows it to the person. The flag is ignored. Above ₹2,000 there is a second question.
-- **It cannot ask, real account:** refused. The person approves in the web app.
-- **It cannot ask, `/api/eval/token` account:** the flag is accepted, because an automated test has no person. A call with only `confirmation_id` is refused.
-- An app can still lie about its user. No server can rule that out.
-- Open: our notes only paraphrase the competition's tool contract and give no argument lists.
+## TD-43 — How an outside MCP app's user approves an order
+**Status:** Accepted, changed on 25 Dec 2026 after the official brief was supplied (TD-53). **First version:** 23 Dec 2026.
+The brief says: `place_order` requires the confirmation ID from `preview_order` and must never succeed without a valid, unexpired one. It names no approval argument.
+- `user_approved` and `high_value_approved` are gone from `place_order`. They were our invention, a model set one to true by itself, and a call with only the ID was refused.
+- **The app can ask its user** (elicitation): the server sends the saved order to the app, which shows it to the person. Above ₹2,000 there is a second question.
+- **It cannot ask:** a valid confirmation ID is enough, for every kind of account. The assistant is responsible for having asked. No server can see the person behind it.
+- **Above ₹2,000 without questions:** the first call is refused and counts as the first yes. Only a preview made after it can place the order. Repeating the same ID, as a client does after a timeout, never counts as a second yes. A model could still do both steps by itself.
+- What changed for normal accounts: they were refused unless approved on the web page. The brief wants ordering from any assistant, and that page could not show a preview made elsewhere.
 
 ## TD-42 — The model cannot approve an order
-**Status:** Accepted, follows TD-24. **Date:** 23 Dec 2026.
-No tool can save an approval, so our chat agent cannot either. A typed "yes" is not enough: the web button is needed.
+**Status:** Accepted, follows TD-24; the rule for a typed "yes" is replaced by TD-53. **Date:** 23 Dec 2026.
+No tool can save an approval, so our chat agent cannot either.
 
 ## TD-41 — Voice is required, and built last
 **Status:** Accepted by the team. **Date:** 23 Dec 2026.

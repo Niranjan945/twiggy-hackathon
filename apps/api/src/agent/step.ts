@@ -10,7 +10,7 @@ const RETRY_WAIT_CAP_MS = 2_000;
 export type SpendingCaps = { total: number; today: number; userToday: number };
 export const DEFAULT_CAPS: SpendingCaps = { total: 80_000_000, today: 2_500_000, userToday: 250_000 };
 
-export type ErrorClass = "rate_limited" | "unavailable" | "timeout" | "auth" | "invalid_config" | "too_large" | "unknown";
+export type ErrorClass = "rate_limited" | "unavailable" | "timeout" | "auth" | "invalid_config" | "too_large" | "bad_tool_call" | "unknown";
 
 /** One request to a provider, for the logs. Holds nothing that the user or the model wrote. */
 export type ModelCall = {
@@ -38,6 +38,8 @@ export function classify(error: unknown): ErrorClass {
   if (statusCode === 401 || statusCode === 403) return "auth";
   if (statusCode === 408) return "timeout";
   if (statusCode === 413 || /too (long|large)|maximum context/i.test(error.message)) return "too_large";
+  // Groq checks tool calls itself. This is the model's mistake, not a wrong setting.
+  if (statusCode === 400 && /"tool_use_failed"/.test(error.responseBody ?? "")) return "bad_tool_call";
   if (statusCode === 400 || statusCode === 404) return "invalid_config";
   return "unavailable";
 }
@@ -51,7 +53,7 @@ const tools = Object.fromEntries(Object.entries(operations).map(([name, o]) => [
  */
 export async function modelStep(options: {
   db: Db; userId: string; candidates: Candidate[]; caps: SpendingCaps; instructions: string; messages: ModelMessage[];
-  /** Providers with a login or settings problem, skipped for the rest of the turn. */
+  /** Providers with a login or settings problem, or that did not answer in time. Skipped for the rest of the turn; the next turn starts with none. */
   skip: Set<string>;
   textOnly: boolean; signal: AbortSignal; onModelCall: (call: ModelCall) => void;
 }) {
@@ -86,8 +88,9 @@ export async function modelStep(options: {
         options.onModelCall({ provider: usage.provider, model: usage.model, latencyMs, errorClass: signal.aborted ? "aborted" : errorClass });
         signal.throwIfAborted();
         await recordUsage(db, { ...usage, costMicroUsd: 0, latencyMs, errorClass });
-        if (errorClass === "auth" || errorClass === "invalid_config") skip.add(candidate.provider);
-        if (errorClass !== "rate_limited" && errorClass !== "unavailable") break;
+        // Waiting again at every step of the turn would leave no time for the fallback.
+        if (errorClass === "auth" || errorClass === "invalid_config" || errorClass === "timeout") skip.add(candidate.provider);
+        if (errorClass !== "rate_limited" && errorClass !== "unavailable" && errorClass !== "bad_tool_call") break;
         const asked = APICallError.isInstance(error) ? Number(error.responseHeaders?.["retry-after"]) * 1_000 : NaN;
         if (asked > RETRY_WAIT_CAP_MS) break;
         await new Promise((resolve) => setTimeout(resolve, asked >= 0 ? asked : 250 * (0.5 + Math.random() / 2)));

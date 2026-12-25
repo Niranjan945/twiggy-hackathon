@@ -4,6 +4,7 @@ import Fastify from "fastify";
 import type { Candidate } from "./agent/models.ts";
 import { registerChat } from "./agent/route.ts";
 import { DEFAULT_CAPS, type SpendingCaps } from "./agent/step.ts";
+import { registerAuth } from "./auth.ts";
 import { ApiError, errorBody, toApiError } from "./errors.ts";
 import { logFailure, registerMcp } from "./mcp.ts";
 import type { Context } from "./operations.ts";
@@ -68,6 +69,7 @@ export function buildApp({ logger = false, checkDatabase, db, allowedOrigins = [
     };
     app.register(async (api) => {
       await api.register(rateLimit, { global: true, max: 600, timeWindow: "1 minute" });
+      registerAuth(api, { db, contextFor, tokensPerMinute });
       registerRoutes(api, { db, contextFor, tokensPerMinute });
       registerMcp(api, { contextFor, allowedOrigins });
       registerChat(api, { contextFor, candidates, caps, commit });

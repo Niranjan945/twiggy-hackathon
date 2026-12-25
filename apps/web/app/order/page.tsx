@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { call, chat, placeOrder, RequestError, type Cart, type ChatEvent, type Menu, type Order, type Preview, type SearchResult } from "../api";
-import { DIETS, session, type Rules } from "../rules";
+import { DIETS, session, type Login } from "../rules";
 import { Logo, plain, rupees } from "../ui";
 import { Ask, type Question } from "./Ask";
 import { Chat, type Entry } from "./Chat";
@@ -12,18 +12,17 @@ import { Setup } from "./Setup";
 import { CartCard, Receipt, Track } from "./Tray";
 import "./order.css";
 
-type Login = { token: string; rules: Rules };
-
 export default function OrderPage() {
   const [login, setLogin] = useState<Login | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
   const [ended, setEnded] = useState(false);
   const [ready, setReady] = useState(false);
   useEffect(() => { setLogin(session.get<Login>("login")); setReady(true); }, []);
-  const onReady = (token: string, rules: Rules) => {
-    session.set("login", { token, rules });
-    session.set("chat", null);
-    setLogin({ token, rules });
+  const onReady = (next: Login) => {
+    session.set("login", next);
+    // The same account keeps its chat when only its profile changed.
+    if (next.token !== login?.token) session.set("chat", null);
+    setLogin(next);
     setEditing(null);
     setEnded(false);
   };
@@ -31,15 +30,16 @@ export default function OrderPage() {
   if (!ready) return <div className="setup" />;
   const asking = !login || ended || editing !== null;
   return <>
-    {asking && <Setup current={login?.rules ?? null} wish={session.get<string>("wish")} warning={editing || undefined} message={ended ? "Your session has ended. Check your rules to start again." : undefined}
-      onReady={onReady} onBack={login && !ended ? () => setEditing(null) : undefined} />}
-    {login && !ended && <div hidden={asking}><Shop key={login.token} {...login} onEnd={onEnd} onEdit={setEditing} /></div>}
+    {asking && <Setup current={login && !ended ? login : null} last={login?.rules ?? null} wish={session.get<string>("wish")} warning={editing || undefined} message={ended ? "Your session has ended." : undefined}
+      onReady={onReady} onBack={login && !ended ? () => setEditing(null) : undefined}
+      onLeave={() => { session.set("login", null); session.set("chat", null); setLogin(null); setEditing(null); }} />}
+    {login && !ended && <div hidden={asking}><Shop key={JSON.stringify(login)} {...login} onEnd={onEnd} onEdit={setEditing} /></div>}
   </>;
 }
 
 const SPICE = { "": {}, mild: { max_spice: "2" }, hot: { min_spice: "3" } };
 
-function Shop({ token, rules, onEnd, onEdit }: Login & { onEnd: () => void; onEdit: (warning: string) => void }) {
+function Shop({ token, rules, person, onEnd, onEdit }: Login & { onEnd: () => void; onEdit: (warning: string) => void }) {
   const [tab, setTab] = useState<"genie" | "food" | "order">("food");
   const [entries, setEntries] = useState<Entry[]>([]);
   const [view, setView] = useState<View | null>(null);
@@ -162,7 +162,7 @@ function Shop({ token, rules, onEnd, onEdit }: Login & { onEnd: () => void; onEd
     const menu = status === "succeeded" && event.name === "get_menu" ? result as Menu : undefined;
     const refusal = result?.error as { code?: string; message?: string } | undefined;
     // The server's message is written for the model. This one is for the person.
-    const reason = refusal?.code?.endsWith("not_approved") ? "only you can approve it. Use the yes button on your order." : refusal?.message;
+    const reason = refusal?.code?.endsWith("not_approved") ? "only you can approve it. Say yes, or use the yes button on your order." : refusal?.message;
     setEntries((all) => {
       const at = all.findLastIndex((e) => e.from === "tool" && e.id === event.id && e.status === "running");
       return all.map((e, i) => (i === at && e.from === "tool" ? { ...e, status, results: found, menu, reason } : e));
@@ -220,7 +220,7 @@ function Shop({ token, rules, onEnd, onEdit }: Login & { onEnd: () => void; onEd
     <div className={`shop on-${tab}`}>
       <header>
         <Link href="/" aria-label="Twiggy Genie, home"><Logo /></Link>
-        <button className="rules" onClick={() => onEdit(losses ? `Saving new rules ${losses}.` : "")}><strong>{rules.city}</strong><span>{summary}</span><em>Change</em></button>
+        <button className="rules" onClick={() => onEdit(losses && !person ? `Saving new rules ${losses}.` : "")}><strong>{person ? `${person.name}, ${rules.city}` : rules.city}</strong><span>{summary}</span><em>{person ? "Account" : "Change"}</em></button>
       </header>
       <Chat entries={entries} thinking={thinking} blocked={busy} onSay={say} onShow={(results) => { show({ kind: "results", by: "genie", results }); setTab("food"); }} onMenu={(menu) => { show({ kind: "menu", menu }); setTab("food"); }} />
       <main><FoodPanel view={view} filters={filters} cuisines={cuisines} loading={loading} cart={cart} busy={busy} city={rules.city} said={lastSaid?.from === "genie" && !thinking && !saidMenu ? lastSaid.text : null}

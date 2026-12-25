@@ -1,3 +1,5 @@
+import type { Diet, Login, Rules } from "./rules";
+
 export type Dish = { dish_id: string; name: string; price: number; rating: number; veg_type: string; spice_level: number; listed_allergens: string[]; delivery_minutes?: number; prep_minutes?: number };
 export type Kitchen = { restaurant_id: string; name: string; cuisine: string; rating: number; matching_dishes: number; dishes: Dish[] };
 export type SearchResult = { exact_match: boolean; closed_matches: string[]; available_cuisines: string[]; restaurants: Kitchen[] };
@@ -27,11 +29,11 @@ export class RequestError extends Error {
   }
 }
 
-async function send(path: string, token: string | null, body?: object): Promise<Response> {
+async function send(path: string, token: string | null, body?: object, method = body ? "POST" : "GET"): Promise<Response> {
   let response: Response;
   try {
     response = await fetch(`/api${path}`, {
-      method: body ? "POST" : "GET",
+      method,
       headers: { ...(token && { authorization: `Bearer ${token}` }), ...(body && { "content-type": "application/json" }) },
       ...(body && { body: JSON.stringify(body) }),
     });
@@ -43,7 +45,23 @@ async function send(path: string, token: string | null, body?: object): Promise<
   throw new RequestError(response.status, error?.code ?? "unavailable", error?.message ?? "The service is not available. Please try again.");
 }
 
-export const call = async <T>(path: string, token: string | null, body?: object): Promise<T> => (await send(path, token, body)).json() as Promise<T>;
+export const call = async <T>(path: string, token: string | null, body?: object, method?: "PUT"): Promise<T> => (await send(path, token, body, method)).json() as Promise<T>;
+
+type Profile = { name: string; email: string; diet: Diet; allergens: string[]; city: string; address: string | null; default_budget: number | null };
+const loginOf = (token: string, { name, email, address, default_budget, diet, allergens, city }: Profile): Login =>
+  ({ token, rules: { diet, allergens, city, budget: default_budget }, person: { name, email, address } });
+
+/** The saved profile decides, not what this browser remembers. */
+export async function logIn(input: { email: string; password: string }): Promise<Login> {
+  const { token } = await call<{ token: string }>("/auth/login", null, input);
+  return loginOf(token, await call<Profile>("/profile", token));
+}
+const profileOf = ({ budget, ...rules }: Rules, address: string | null) => ({ ...rules, address, default_budget: budget });
+export async function signUp(input: { name: string; email: string; password: string; address: string }, rules: Rules): Promise<Login> {
+  const { token } = await call<{ token: string }>("/auth/signup", null, { ...profileOf(rules, input.address), name: input.name, email: input.email, password: input.password });
+  return loginOf(token, await call<Profile>("/profile", token));
+}
+export const saveProfile = async (token: string, rules: Rules, address: string): Promise<Login> => loginOf(token, await call<Profile>("/profile", token, profileOf(rules, address), "PUT"));
 
 /** Sends one message and reports every event as it arrives. */
 export async function chat(token: string, body: { message: string; conversation_id?: string }, onEvent: (event: ChatEvent) => void): Promise<void> {

@@ -2,6 +2,7 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import type { Allergen, Diet } from "@twiggy/core/policy";
 import { and, eq, gt, isNull, sql } from "drizzle-orm";
 import type { Db } from "./dataset.ts";
+import { hashPassword, verifyPassword } from "./passwords.ts";
 import * as schema from "./schema.ts";
 
 /** Long enough for the judging period of a single run. Each evaluator can create new ones. */
@@ -57,6 +58,48 @@ export async function createEvaluator(db: Db, input: {
     });
     return issueToken(tx, id);
   });
+}
+
+export type ProfileInput = { diet: Diet; allergens: Allergen[]; city: string; address: string | null; defaultBudgetPaise: number | null };
+
+/** A real person's account. Returns a token, or null if the email is taken. */
+export async function signUp(db: Db, input: { name: string; email: string; password: string; profile: ProfileInput }): Promise<string | null> {
+  const password = await hashPassword(input.password);
+  return db.transaction(async (tx) => {
+    const id = randomUUID();
+    const [created] = await tx.insert(schema.user).values({ id, name: input.name, email: input.email }).onConflictDoNothing({ target: schema.user.email }).returning({ id: schema.user.id });
+    if (!created) return null;
+    await tx.insert(schema.account).values({ id: randomUUID(), userId: id, accountId: id, providerId: "credential", password });
+    await tx.insert(schema.profile).values({ userId: id, accountKind: "standard", ...input.profile });
+    return issueToken(tx, id);
+  });
+}
+
+/** A new token, or null. Never says whether the email or the password was wrong. */
+export async function logIn(db: Db, input: { email: string; password: string }): Promise<string | null> {
+  const [found] = await db.select({ userId: schema.user.id, password: schema.account.password }).from(schema.user)
+    .innerJoin(schema.account, and(eq(schema.account.userId, schema.user.id), eq(schema.account.providerId, "credential"))).where(eq(schema.user.email, input.email));
+  return await verifyPassword(input.password, found?.password ?? null) ? issueToken(db, found!.userId) : null;
+}
+
+export async function revokeToken(db: Db, token: string): Promise<void> {
+  await db.update(schema.accessToken).set({ revokedAt: sql`now()` }).where(and(eq(schema.accessToken.tokenHash, hashToken(token)), isNull(schema.accessToken.revokedAt)));
+}
+
+export async function readProfile(db: Db, account: Account) {
+  const [person] = await db.select({ name: schema.user.name, email: schema.user.email }).from(schema.user).where(eq(schema.user.id, account.userId));
+  const { accountKind, diet, allergens, city, address, defaultBudgetPaise } = account;
+  return { ...person!, accountKind, diet, allergens, city, address, defaultBudgetPaise };
+}
+
+/** An address in another city makes no sense, so changing only the city clears it. */
+export async function updateProfile(db: Db, userId: string, change: Partial<ProfileInput>): Promise<void> {
+  const { profile } = schema;
+  await db.update(profile).set({
+    ...change,
+    ...(change.city !== undefined && change.address === undefined && { address: sql`case when ${profile.city} = ${change.city} then ${profile.address} end` }),
+    updatedAt: sql`now()`,
+  }).where(eq(profile.userId, userId));
 }
 
 /** Unknown, expired and revoked tokens all look the same. */

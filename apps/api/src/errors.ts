@@ -29,7 +29,7 @@ const REFUSALS: Record<OrderingErrorCode, [status: number, message: string]> = {
   over_budget: [409, "The total is above the user's limit. Nothing was ordered. Offer a cheaper choice or a smaller quantity, and do not raise the limit yourself."],
   confirmation_not_found: [404, "No order preview has this confirmation ID. Preview the order again."],
   not_approved: [409, "The user has not approved this order. Show the preview and wait for a clear yes."],
-  high_value_not_approved: [409, "This order is above Rs 2,000. Ask the user a second time, stating the total, before placing it."],
+  high_value_not_approved: [409, "This order is above Rs 2,000, so it needs a second yes. Nothing was ordered. Tell the user the total and ask again. Only if they say yes, call preview_order again and place the order with the new confirmation ID."],
   confirmation_expired: [409, "The preview has expired. Preview the order again and ask for approval."],
   confirmation_used: [409, "This confirmation was already used."],
   cart_changed: [409, "The cart changed after the preview. Preview the order again and ask for approval."],

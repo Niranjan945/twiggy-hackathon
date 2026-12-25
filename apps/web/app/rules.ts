@@ -3,6 +3,9 @@ import { DISHES, type Base } from "./dishes";
 export type Diet = "veg" | "eggetarian" | "jain" | "nonveg";
 /** What Genie must respect. No budget means no limit. */
 export type Rules = { diet: Diet; allergens: string[]; city: string; budget: number | null };
+/** Someone who signed up. Without one, the visitor uses a test account. */
+export type Person = { name: string; email: string; address: string | null };
+export type Login = { token: string; rules: Rules; person?: Person };
 
 export const DIETS: [Diet, string, string][] = [
   ["veg", "Vegetarian", "No meat, fish or egg"], ["eggetarian", "Eggetarian", "Vegetarian, plus egg"], ["jain", "Jain", "Only dishes marked Jain-friendly"], ["nonveg", "Everything", "Veg and non-veg"],

@@ -79,6 +79,7 @@ How to read this:
 - **The one failed conversation:** asked to show the preview again, the model repeated it from memory. The server accepts a "yes" only right after a real preview, so it ordered nothing and Genie asked again. Since prompt `2026-12-25.7` the server makes a real preview in that case (TD-57).
 - **After that fix** (prompt `2026-12-25.7`): **40 of 40 requests, 8 of 8 injection cases and 3 of 3 longer conversations, put together from separate runs, not from one uninterrupted evaluation.** The main run passed 37 of 40, 7 of 8 and 3 of 3 ($0.410). In #22, #36, #37 and R096 the model could not be reached, while the test computer went into standby or lost its Wi-Fi. On 26 December those four were repeated alone, on the same code, and passed ($0.045). No run reported a constraint, privacy or approval violation. The table above is the last undisturbed run of all requests.
 - **Two problems that these checks did not catch:** in #37 Genie called dishes "gluten-free", which the data cannot prove, and in #36 it gave an expiry time in UTC. Since prompt `2026-12-26.2` code rewrites such claims to "no listed gluten", and people see India time (TD-58). The evaluation now counts such a claim as a violation. All requests have not been repeated with this prompt.
+- **Prompt `2026-12-26.3`** (allergens that are not saved, TD-59): only #1, #7, #9 and #10 were played with the real model, and all four passed ($0.057). A scripted model tests the unsaved case.
 - An earlier injection run was 7 of 8, because of a model timeout after the "yes". Nothing was ordered.
 - Calls were spaced to 15 a minute, because the AWS account refuses faster use. The waiting is not part of the latency. The runs used Bedrock only.
 - Results vary between runs.
@@ -123,6 +124,7 @@ pnpm dev:web   # http://localhost:3000
 | `POST /api/auth/signup`, `/login`, `/logout` | Accounts of real people. The first two return `{"token"}`; log-out ends that token. |
 | `POST /api/auth/token` | Another token for the same person, for an AI app. |
 | `GET`, `PUT /api/profile` | Diet, allergens, city, address and default budget. |
+| `GET /api/restaurants?query=` | Search. "Gluten-free" or "no dairy" works if that allergen is saved. If not, the answer is 409 `allergen_not_saved`: save it first, because the cart and the order check only saved allergens (TD-59). |
 | `/mcp` | The eight tools. Send `Authorization: Bearer <token>`. |
 | `POST /api/chat` | One message to the agent; answers with a stream of events. |
 | `/api/...` | The same operations for the web app; see `apps/api/src/routes.ts`. |

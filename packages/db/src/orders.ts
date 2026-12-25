@@ -9,7 +9,7 @@ export type OrderingErrorCode =
   | "cart_not_found" | "dish_not_found" | "invalid_quantity" | "different_restaurant"
   | "confirmation_not_found" | "not_approved" | "high_value_not_approved" | "confirmation_expired" | "confirmation_used"
   | "cart_changed" | "account_changed" | "price_changed" | "restaurant_closed" | "invalid_snapshot" | "invalid_travel_minutes"
-  | "unsafe_dish" | "restaurant_not_found" | "wrong_city" | "cart_empty" | "over_budget" | "order_not_found" | "cannot_cancel";
+  | "unsafe_dish" | "restaurant_not_found" | "wrong_city" | "cart_empty" | "over_budget" | "order_not_found" | "cannot_cancel" | "allergen_not_saved";
 
 /** An expected refusal. Nothing was changed. */
 export class OrderingError extends Error {

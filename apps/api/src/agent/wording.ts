@@ -1,11 +1,11 @@
-import { ALLERGENS, parseAllergen, type Allergen } from "@twiggy/core/policy";
+import { ALLERGEN_WORD, ALLERGENS, parseAllergen, type Allergen } from "@twiggy/core/policy";
 
 /**
  * The data says which allergens a restaurant lists. It never proves that a dish is free of one, so "gluten-free" is
  * a claim nobody checked (TD-58). Models write it although the instructions forbid it, so code rewrites it to "no
  * listed gluten". It reads English. The rules that keep a dish out of a cart do not depend on any wording.
  */
-const WORD = "(?:tree[\\s-]?nuts?|peanuts?|groundnuts?|cashews?|almonds?|nuts?|dairy|milk|lactose|gluten|wheat|soya?|eggs?|shellfish|prawns?|shrimps?|crabs?|allergens?|allergy)";
+const WORD = `(?:${ALLERGEN_WORD}|allergens?|allergy)`;
 const AND = "\\s*(?:,\\s*(?:and|or)\\b|,|/|&|\\band\\b|\\bor\\b)\\s*";
 /** "dairy", "dairy, egg and gluten", "dairy- and gluten". */
 const LIST = `(?:${WORD}-?${AND})*${WORD}(?![\\p{L}])`;

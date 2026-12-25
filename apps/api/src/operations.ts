@@ -36,7 +36,7 @@ const operation = <S extends z.ZodObject>(o: Omit<Operation, "input" | "run"> & 
 export const operations = {
   search_restaurants: operation({
     title: "Search restaurants",
-    description: "Find open restaurants and dishes in the user's city that fit their saved diet, allergens and hard budget. Use dish, cuisine or restaurant words only, such as 'paneer biryani'. If exact_match is false, the results are only similar: say so. Never offer anything that is not in the results.",
+    description: "Find open restaurants and dishes in the user's city that fit their saved diet, allergens and hard budget. Use dish, cuisine or restaurant words, such as 'paneer biryani', and keep every allergen the user wants to avoid in the query, such as 'no dairy'. If one is not in the saved profile, the search is refused: ask the user to save it and do not order around it. If exact_match is false, the results are only similar: say so. Never offer anything that is not in the results.",
     input: z.object({
       query: optional(z.string().max(100)).describe("Dish, cuisine or restaurant words. Leave out to see the best choices."),
       cuisine: optional(z.string().max(40)).describe("A cuisine, such as 'South Indian'. Not a diet: the saved diet always applies."),

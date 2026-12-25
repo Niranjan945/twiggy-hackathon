@@ -71,7 +71,7 @@ function Shop({ token, rules, person, onEnd, onEdit }: Login & { onEnd: () => vo
   }
   const show = (next: View) => { request.current++; setLoading(false); if (next.kind === "results") lastResults.current = next; setView(next); };
   /** Loads into the food panel. Only the newest request may fill it. */
-  const load = useCallback(async <T,>(path: string, done: (value: T) => View) => {
+  const load = useCallback(async <T,>(path: string, done: (value: T) => View, refused?: View) => {
     const mine = ++request.current;
     setLoading(true);
     try {
@@ -79,12 +79,17 @@ function Shop({ token, rules, person, onEnd, onEdit }: Login & { onEnd: () => vo
       if (mine !== request.current) return;
       if (next.kind === "results") lastResults.current = next;
       setView(next);
-    } catch (error) { if (mine === request.current) fail(error); } finally { if (mine === request.current) setLoading(false); }
+    } catch (error) {
+      if (mine !== request.current) return;
+      // Otherwise the dishes of the last search would stand under the new words.
+      if (refused && error instanceof RequestError && error.code === "allergen_not_saved") setView(refused);
+      fail(error);
+    } finally { if (mine === request.current) setLoading(false); }
   }, [token, fail]);
   const search = useCallback((next: Filters) => {
     setFilters(next);
     const query = new URLSearchParams({ query: next.cuisine || next.query, sort: next.sort, limit: "10", ...SPICE[next.spice] });
-    return load<SearchResult>(`/restaurants?${query}`, (results) => ({ kind: "results", by: "you", results }));
+    return load<SearchResult>(`/restaurants?${query}`, (results) => ({ kind: "results", by: "you", results }), { kind: "refused" });
   }, [load]);
   const openMenu = (id: string) => { setTab("food"); void load<Menu>(`/restaurants/${encodeURIComponent(id)}/menu`, (menu) => ({ kind: "menu", menu })); };
 

@@ -2,6 +2,15 @@
 
 Each entry: decision, status, reason, consequences. Status is one of **Accepted**, **Proposed (needs PoC)** or **Superseded**. Newest first.
 
+## TD-59 — An allergen must be saved before Genie looks for food without it
+**Status:** Proposed (built locally, waiting for review). **Date:** 26 Dec 2026.
+- "Gluten-free", "without dairy", "no peanuts", "allergic to soy" and similar words are read by code (`packages/core/src/policy/exclusions.ts`) for all seven allergens, not searched for as dish names.
+- **Saved in the profile:** the search works, and the saved rule is enforced in search, menu, cart, preview and `placeOrder`, as before.
+- **Not saved:** search refuses with `allergen_not_saved` (409) and asks the person to save it. It shows no filtered dishes, because the cart and the order check the saved profile only: a filtered search would promise something that nobody checks later.
+- **In the chat** this holds for the whole conversation. Until the allergen is saved, code stops search, menu, adding, preview and placing, whatever the model does. Naming an allergen also makes an earlier preview useless. Looking at the cart, tracking, cancelling and removing dishes still work. Only the person's own message "allow dairy" takes the wish back.
+- Not chosen: saving a wish for one order on the cart. It needs a new column, so a migration on Neon, which was not approved.
+- **Limits:** the website's own buttons and `/mcp` do not know what was said in the chat or to another assistant. Someone who was asked to save an allergen and does not can still add such a dish there. The words are read in English; in other languages the instructions tell the model to pass them on in English. A test account's profile is fixed, so it needs a new token that includes the allergen.
+
 ## TD-58 — "No listed gluten", never "gluten-free", and times in India time
 **Status:** Proposed (built locally, waiting for review). **Date:** 26 Dec 2026.
 - The dataset says which allergens a restaurant lists. It never proves that a dish is free of one. Nova wrote "gluten-free" although the instructions forbid it, so code now rewrites such claims in every answer (`agent/wording.ts`), for all seven allergens and everyday words such as "milk" and "nut". Denials such as "I can't promise that it is gluten-free" stay.

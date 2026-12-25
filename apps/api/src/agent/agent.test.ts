@@ -634,5 +634,5 @@ it("has a new prompt version whenever the wording that the model reads changes",
   ];
   const fingerprint = createHash("sha256").update(JSON.stringify(seen)).digest("hex").slice(0, 16);
   // Failed? The instructions or a tool's description or input changed. Give PROMPT_VERSION a new value, then update both here.
-  expect([PROMPT_VERSION, fingerprint]).toEqual(["2026-12-26.2", "0246f314ef339369"]);
+  expect([PROMPT_VERSION, fingerprint]).toEqual(["2026-12-26.3", "26e6094177a636c5"]);
 });

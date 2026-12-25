@@ -38,8 +38,17 @@ const REFUSALS: Record<OrderingErrorCode, [status: number, message: string]> = {
   invalid_snapshot: [409, "This preview cannot be ordered. Preview the order again."],
   invalid_travel_minutes: [409, "This restaurant is too far away to deliver."],
   order_not_found: [404, "The order was not found."],
+  allergen_not_saved: [409, "An allergen to avoid is not in the saved profile."],
   cannot_cancel: [409, "The order can no longer be cancelled, because the restaurant has started on it."],
 };
+
+/** Read by people on the website and by assistants, so it suits both. */
+export function notSaved(allergens: string[]): string {
+  const names = allergens.map((a) => a.replaceAll("_", " "));
+  const list = names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0]!;
+  const [is, it] = names.length > 1 ? ["are", "them"] : ["is", "it"];
+  return `${list[0]!.toUpperCase()}${list.slice(1)} ${is} not in your saved allergens, so your cart and order would not be checked for ${it}. Please add ${it} to your profile first (on the website: your rules at the top of the page), then ask again. No dishes were suggested and nothing was ordered.`;
+}
 
 const UNAVAILABLE_CODES = /^(ECONN|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|EPIPE|08|53|57P|57014|55P03|40P01|40001)/;
 const UNAVAILABLE_MESSAGES = /timeout exceeded when trying to connect|connection terminated|not queryable|connection error/i;
@@ -57,7 +66,8 @@ function isUnavailable(error: unknown): boolean {
 export function toApiError(error: unknown): ApiError {
   if (error instanceof ApiError) return error;
   if (error instanceof OrderingError) {
-    const [status, message] = REFUSALS[error.code];
+    const [status, text] = REFUSALS[error.code];
+    const message = error.code === "allergen_not_saved" ? notSaved(error.details.allergens as string[]) : text;
     return new ApiError(status, error.code, message, toOutput(error.details));
   }
   if (error instanceof z.ZodError) {

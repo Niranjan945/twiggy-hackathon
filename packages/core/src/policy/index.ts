@@ -41,3 +41,5 @@ export function parseAllergen(word: string): readonly Allergen[] | null {
   }
   return null;
 }
+
+export { ALLERGEN_WORD, readAllowance, readExclusions, unsavedExclusions } from "./exclusions.ts";

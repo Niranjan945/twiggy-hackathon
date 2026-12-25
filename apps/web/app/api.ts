@@ -11,7 +11,7 @@ export type Cart = {
   budget: { limit: number; is_hard_limit: boolean; over_by: number } | null;
 };
 export type Preview = Cart & { confirmation_id: string; expires_at: string; delivery_address: string; delivery_minutes: number; needs_extra_confirmation: boolean };
-export type Order = { order_id: string; status: string; restaurant: string; total: number; can_cancel: boolean; minutes_until_delivery: number | null; items: { name: string; quantity: number }[] };
+export type Order = { order_id: string; status: string; restaurant: string; total: number; placed_at: string; can_cancel: boolean; minutes_until_delivery: number | null; items: { name: string; quantity: number }[] };
 export type ChatEvent =
   | { type: "conversation"; conversation_id: string }
   | { type: "tool"; id: string; name: string; status: "running" | "succeeded" | "failed"; result?: Record<string, unknown> }

@@ -64,7 +64,7 @@ Carts, approvals and the answer check use the originals. This is less exposure, 
 
 The model decides, with these limits in code: it asks one question if a request names nothing to search for ("something nice", or "make it two" with an empty cart); otherwise it searches and suggests. It never orders without the yes above. Diet, allergens and a test account's budget come from the saved profile, never from the conversation.
 
-The server then compares the answer with the tool results: dish names, sizes, prices, totals and offers. If something does not match, the person sees the tool's own facts instead. This reads names and amounts, not meaning, so a wrong sentence about ingredients can still pass.
+The server then compares the answer with the tool results: dish names, sizes, prices, totals and offers. If something does not match, the person sees the tool's own facts instead. This reads names and amounts, not meaning, so a wrong sentence about ingredients can still pass. One kind is caught: "gluten-free" and similar claims, in English, become "no listed gluten", because the data only says what a restaurant lists.
 
 ## Data model
 

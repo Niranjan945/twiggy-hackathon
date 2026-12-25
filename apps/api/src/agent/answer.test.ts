@@ -182,3 +182,17 @@ it("reads the menu again when an old one is listed later, and does not trust an 
   expect(cut.problems).toEqual(["cut_short"]);
   expectWholeMenu(cut.text);
 });
+
+it("never shows or stores that a dish is free of an allergen, and shows the lists when a claim is wrong", async () => {
+  const search = { ...SEARCH, restaurants: [{ ...SEARCH.restaurants[0]!, dishes: [dish(40, "Jeera Rice", 120, { listed_allergens: [], delivery_minutes: 20 }), dish(41, "Dal Makhani", 190, { listed_allergens: ["dairy", "gluten"], delivery_minutes: 25 })] }] };
+  const over = { asked: "gluten free food", messages: [user("gluten free food"), tool("search_restaurants", search)], outcomes: [outcome("search_restaurants", search)] };
+  const right = await check("Jeera Rice for ₹120 is gluten-free.", over);
+  expect(right).toEqual({ text: "Jeera Rice for ₹120 is shown with no listed gluten.", saved: "Jeera Rice for ₹120 is shown with no listed gluten.", problems: [] });
+  for (const text of ["Dal Makhani for ₹190 is dairy-free.", "Dal Makhani for ₹190 has no listed gluten.", "These are gluten-free:\n- Jeera Rice ₹120\n- Dal Makhani ₹190"]) {
+    const wrong = await check(text, over);
+    expect(wrong.problems).toEqual(["wrong_allergen"]);
+    expect(wrong.text).toContain("- Dal Makhani: ₹190, rated 4, spice 2 of 5, contains dairy, gluten, 25 min");
+    expect(wrong.text).not.toMatch(/gluten-free|dairy-free|no listed/);
+  }
+  expect((await check("Jeera Rice for ₹120 has no listed dairy.\nDal Makhani for ₹190 contains dairy.", over)).problems).toEqual([]);
+});

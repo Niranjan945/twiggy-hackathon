@@ -1,4 +1,5 @@
 import type { ModelMessage } from "ai";
+import { saidUnlisted, sayListed } from "./wording.ts";
 
 /**
  * Models rewrite what tools return, and get it wrong: 14 of 22 dishes shown as "the menu", a dish in a size the
@@ -7,7 +8,7 @@ import type { ModelMessage } from "ai";
  * wrong claim in other words can still pass. Carts and orders never depend on any of this.
  */
 type Json = Record<string, any>;
-export type Problem = "unknown_dish" | "wrong_price" | "invented_offer" | "wrong_availability" | "wrong_total" | "not_complete" | "asked_for_order_id" | "cut_short";
+export type Problem = "unknown_dish" | "wrong_price" | "invented_offer" | "wrong_availability" | "wrong_total" | "wrong_allergen" | "not_complete" | "asked_for_order_id" | "cut_short";
 export type ToolOutcome = { name: string; ok: boolean; result: Json };
 
 /** More dishes than this in one answer is a menu, and menus come from the server. The instructions name the same number. */
@@ -37,6 +38,8 @@ export type Facts = {
   /** Names, with the ID when a tool gave one. */
   restaurants: Map<string, string | undefined>;
   closed: Set<string>;
+  /** The allergens listed for each dish name, in lower case. */
+  allergens: Map<string, Set<string>>;
   said: string;
   /** Amounts the person mentioned, and their saved budget. */
   limits: Set<number>;
@@ -45,7 +48,7 @@ export type Facts = {
 const AMOUNTS = new Set(["total", "subtotal", "fees", "discount", "limit", "over_by", "line_price"]);
 
 export function factsFrom(messages: ModelMessage[], budgetPaise: number | null): Facts {
-  const facts: Facts = { prices: new Map(), at: new Map(), amounts: new Set([0, HIGH_VALUE_RUPEES]), totals: new Set(), restaurants: new Map(), closed: new Set(), said: "", limits: new Set(budgetPaise === null ? [] : [budgetPaise / 100]) };
+  const facts: Facts = { prices: new Map(), at: new Map(), amounts: new Set([0, HIGH_VALUE_RUPEES]), totals: new Set(), restaurants: new Map(), closed: new Set(), allergens: new Map(), said: "", limits: new Set(budgetPaise === null ? [] : [budgetPaise / 100]) };
   const dish = (name: string, price: unknown, seller: string | undefined) => {
     const local = seller === undefined ? [] : [facts.at.get(seller) ?? facts.at.set(seller, new Map()).get(seller)!];
     for (const prices of [facts.prices, ...local]) {
@@ -59,6 +62,10 @@ export function factsFrom(messages: ModelMessage[], budgetPaise: number | null):
     if (Array.isArray(value)) return value.forEach((inner) => read(inner, seller));
     if (value === null || typeof value !== "object") return;
     const found = value as Json;
+    if (typeof found.name === "string" && Array.isArray(found.listed_allergens)) {
+      const name = found.name.toLowerCase();
+      facts.allergens.set(name, new Set([...(facts.allergens.get(name) ?? []), ...found.listed_allergens]));
+    }
     if (typeof found.name === "string" && "dish_id" in found) dish(found.name, found.price ?? found.unit_price, seller);
     else if (typeof found.name === "string" && "restaurant_id" in found) {
       restaurant(found.name, found.restaurant_id);
@@ -189,6 +196,14 @@ export function findProblems(answer: string, facts: Facts, readDishes: ReadDishe
       if (!isPrice && !(isTotal && (priced.length === 0 || NOT_A_PRICE.test(near)))) problems.add("wrong_price");
     }
   }
+  // "No listed dairy" about a dish that lists dairy. Dishes with the same name may differ, and then the lists are shown.
+  const lists = (m: Mention, allergen: string) => [...facts.allergens].some(([name, listed]) => (name === m.name || (!m.size && splitName(name).base === m.base.toLowerCase())) && listed.has(allergen));
+  for (const line of text.split("\n")) {
+    const claimed = saidUnlisted(line);
+    if (claimed.length === 0) continue;
+    const inLine = readDishes(line);
+    if ((inLine.length > 0 ? inLine : readDishes(text)).some((m) => claimed.some((a) => lists(m, a)))) problems.add("wrong_allergen");
+  }
   // No tool returns offers yet, so any that the person did not bring up is invented, and there is nowhere to enter a code.
   if (USES_CODE.test(text) || [...text.matchAll(OFFER)].some(([offer]) => !facts.said.includes(offer.toLowerCase()))) problems.add("invented_offer");
   return [...problems];
@@ -282,7 +297,8 @@ export async function checkAnswer(input: {
 }
 
 async function groundedAnswer(input: Parameters<typeof checkAnswer>[0]): Promise<Answer> {
-  const { text, facts, readDishes, outcomes, earlier } = input;
+  const { facts, readDishes, outcomes, earlier } = input;
+  const text = sayListed(input.text);
   const last = outcomes.at(-1);
   const only = outcomes.length === 1 && last!.name === "get_menu" && last!.ok ? last!.result.name as string : undefined;
   const problems = [...findProblems(text, facts, readDishes, only), ...(input.cutShort ? ["cut_short" as const] : [])];

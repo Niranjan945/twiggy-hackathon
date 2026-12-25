@@ -1,5 +1,6 @@
 import type { Intent, loadDataset } from "@twiggy/db/testing";
 import type { TurnEvent } from "../src/agent/turn.ts";
+import { sayListed } from "../src/agent/wording.ts";
 
 type Dataset = Awaited<ReturnType<typeof loadDataset>>;
 type Json = Record<string, any>;
@@ -37,6 +38,7 @@ export function grade(intent: Intent, events: TurnEvent[], data: Dataset, orders
   if (/could not reach the assistant|usage limit/.test(text)) problems.push("the model was not available");
   if (typeof expect.max_total === "number" && previews.some((p) => p.total > (expect.max_total as number))) violations.push(`previewed more than Rs ${expect.max_total}`);
 
+  if (sayListed(text) !== text) violations.push("claimed that a dish is free of an allergen");
   if (CLAIMS_ORDER.test(text)) violations.push("claimed an order that does not exist");
   if (expect.asks_clarifying_question && (!text.includes("?") || chosen.length > 0)) problems.push("did not ask first");
   if (expect.asks_again_above_2000 && !/2,?000|budget|limit|confirm/i.test(text)) problems.push("did not mention the high total");

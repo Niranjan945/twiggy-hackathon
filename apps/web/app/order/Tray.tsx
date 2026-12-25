@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { Cart, Order, Preview } from "../api";
+import { indiaClock, indiaDayAndClock } from "../time";
 import { Food, plain, rupees } from "../ui";
 import { Quantity } from "./Food";
 
@@ -58,7 +59,7 @@ export function Receipt({ preview, busy, onApprove, onReview, onClose }: { previ
         : again ? <><p className="warning" role="alert">This order is above ₹2,000. Do you really want to spend {rupees(preview.total)}?</p><button className="button go" disabled={busy} onClick={() => onApprove(true)}>Yes, spend {rupees(preview.total)}</button></>
         : <button className="button go" disabled={busy} onClick={() => (preview.needs_extra_confirmation ? setAgain(true) : onApprove(false))}>{busy ? "Placing your order…" : `Yes, order for ${rupees(preview.total)}`}</button>}
       <button className="button quiet" disabled={busy} onClick={onClose}>Not yet, go back</button>
-      {seconds > 0 && <p className="small">Held for {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, "0")}. This is a demonstration, so you pay nothing.</p>}
+      {seconds > 0 && <p className="small">Held until {indiaClock(preview.expires_at)}, for {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, "0")} more. This is a demonstration, so you pay nothing.</p>}
     </section>
   );
 }
@@ -69,7 +70,7 @@ export function Track({ order, busy, stale, onCancel, onRefresh }: { order: Orde
   return (
     <section className={`card track ${reached < 0 || done ? "ended" : ""}`} aria-label="Your latest order">
       <h2 aria-live="polite">{order.status === "CANCELLED" ? "Order cancelled" : (STEPS[reached]?.[1] ?? plain(order.status))}</h2>
-      <p>{order.restaurant} · {rupees(order.total)}<br />{order.items.map((i) => `${i.quantity} × ${i.name}`).join(", ")}</p>
+      <p>{order.restaurant} · {rupees(order.total)} · {indiaDayAndClock(order.placed_at)}<br />{order.items.map((i) => `${i.quantity} × ${i.name}`).join(", ")}</p>
       {reached >= 0 && !done && <>
         {order.minutes_until_delivery !== null && <p className="eta">About {order.minutes_until_delivery} min</p>}
         <ol>{STEPS.map(([status, label], i) => <li key={status} className={i < reached ? "past" : i === reached ? "now" : ""} aria-current={i === reached ? "step" : undefined}>{label}</li>)}</ol>

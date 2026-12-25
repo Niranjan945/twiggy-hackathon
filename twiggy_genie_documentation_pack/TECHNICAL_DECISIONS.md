@@ -2,6 +2,14 @@
 
 Each entry: decision, status, reason, consequences. Status is one of **Accepted**, **Proposed (needs PoC)** or **Superseded**. Newest first.
 
+## TD-58 — "No listed gluten", never "gluten-free", and times in India time
+**Status:** Proposed (built locally, waiting for review). **Date:** 26 Dec 2026.
+- The dataset says which allergens a restaurant lists. It never proves that a dish is free of one. Nova wrote "gluten-free" although the instructions forbid it, so code now rewrites such claims in every answer (`agent/wording.ts`), for all seven allergens and everyday words such as "milk" and "nut". Denials such as "I can't promise that it is gluten-free" stay.
+- If an answer says that an allergen is not listed for a dish that does list it, the person sees the server's own list instead.
+- The diet and allergen rules that keep a dish out of a cart did not change and do not read any wording.
+- Expiry and order times are shown in India time (`Asia/Kolkata`, through `Intl`), in the chat and on the website. The database, the API, `/mcp` and every comparison keep UTC. The `/mcp` instructions ask other assistants for the same wording and time zone, but we cannot check them.
+- Limits: the rewriting reads English. In other languages only the instructions forbid the claim. Unusual wording can still pass.
+
 ## TD-57 — A repeated preview is always a real one
 **Status:** Proposed (built locally, waiting for review). **Date:** 25 Dec 2026.
 - Asked to show the preview again, Nova once repeated the old one from memory. A yes counts only right after a real preview (TD-53), so the server refused it, and Genie then asked the same way again.

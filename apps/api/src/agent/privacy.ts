@@ -1,5 +1,6 @@
 import type { Account } from "@twiggy/db";
 import type { ModelMessage } from "ai";
+import { inIndia } from "./time.ts";
 
 /**
  * What an AI provider may see (TD-55). modelStep sends only what outbound() returns; carts, approvals and answers are
@@ -114,6 +115,9 @@ export function maskFor(account: Pick<Account, "address" | "city">, messages: Mo
   }).join("");
 }
 
+/** Models repeat a time as they read it, so they get India time. The stored result and the API keep UTC. */
+const TIMES = new Set(["expires_at", "placed_at"]);
+
 function pick(value: unknown, allowed: Allowed, mask: Mask): unknown {
   if (Array.isArray(value)) return value.map((inner) => pick(inner, allowed, mask));
   if (typeof value === "string") return mask(value);
@@ -121,7 +125,8 @@ function pick(value: unknown, allowed: Allowed, mask: Mask): unknown {
   // An object where a plain value was expected is something nobody has looked at.
   if (allowed === true) return undefined;
   return Object.fromEntries(Object.entries(value).filter(([key]) => Object.hasOwn(allowed, key)).map(([key, inner]) => [
-    key, key === "delivery_address" && typeof inner === "string" && !hidesNothing(inner) ? SAVED_ADDRESS : pick(inner, allowed[key]!, mask),
+    key, TIMES.has(key) && typeof inner === "string" && !Number.isNaN(Date.parse(inner)) ? inIndia(inner)
+      : key === "delivery_address" && typeof inner === "string" && !hidesNothing(inner) ? SAVED_ADDRESS : pick(inner, allowed[key]!, mask),
   ]));
 }
 

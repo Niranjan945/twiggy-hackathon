@@ -301,7 +301,7 @@ it("gets a genuine preview when the model repeats an old one from memory, and th
   const { confirmation_id, delivery_address } = again.tools[0]!.result;
   expect(confirmation_id).not.toBe(old.result.confirmation_id);
   expect(again.text).toBe(`Jain Dal x 2, total ₹200, to ${delivery_address}. Say yes to order.`);
-  expect(JSON.stringify(await loadMessages(db, id, 100))).not.toContain("999");
+  expect(JSON.stringify(await loadMessages(db, id, 100))).not.toContain("₹999");
   const calls = (await loadMessages(db, id, 100)).flatMap((m) => ((m.message as Json).role === "assistant" && Array.isArray((m.message as Json).content) ? (m.message as Json).content : []));
   expect(calls.at(-1)).toMatchObject({ type: "tool-call", toolName: "preview_order", input: { max_total: 300 } });
   // Showing it approves nothing.

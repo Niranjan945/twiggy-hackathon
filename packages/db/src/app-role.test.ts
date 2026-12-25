@@ -1,13 +1,14 @@
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
-import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import { afterAll, beforeAll, expect, it } from "vitest";
+import { deactivateAccount } from "./accounts.ts";
 import { changeCart, placeOrder } from "./orders.ts";
 import * as schema from "./schema.ts";
+import { newDatabase } from "./testing.ts";
 
-const client = new PGlite();
+const client = newDatabase();
 const db = drizzle(client, { schema });
 
 beforeAll(async () => {
@@ -39,18 +40,56 @@ it("lets the app login run the whole ordering path", async () => {
 it.each([
   "update dish set price_paise = 1",
   "update restaurant set is_open = true",
+  "update dish set id = 'D9'",
+  "update restaurant set id = 'R9'",
+  "select from dish for share",
+  "delete from \"user\"",
+  "delete from profile",
+  "delete from cart",
+  "delete from access_token",
+  "update profile set account_kind = 'standard'",
+  "update access_token set expires_at = now()",
   "insert into dish select * from dish",
   "update confirmation set payable_paise = 1",
   'update "order" set payable_paise = 1',
   'delete from "order"',
   "update order_item set quantity = 2",
   "truncate order_item",
+  "update provider_usage set cost_micro_usd = 0",
+  "delete from provider_usage",
+  "update tool_execution set args = '{}'",
+  "update chat_message set message = '{}'",
   'alter table "order" disable trigger all',
   "drop table dish",
   "create table extra (id int)",
 ])("refuses the app login: %s", async (statement) => {
   // 42501: insufficient privilege.
   await expect(client.query(statement)).rejects.toMatchObject({ code: "42501" });
+});
+
+it("lets the app login save chat, tool calls and spending", async () => {
+  await client.exec(`
+    insert into conversation (id, user_id) values ('00000000-0000-4000-8000-000000000001', 'u');
+    insert into chat_message (conversation_id, position, turn_id, message) values ('00000000-0000-4000-8000-000000000001', 0, gen_random_uuid(), '{}');
+    insert into tool_execution (conversation_id, turn_id, tool_call_id, tool_name, args) values ('00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000002', 'c1', 'add_to_cart', '{}');
+    update tool_execution set status = 'succeeded', result = '{}', finished_at = now();
+    insert into provider_usage (user_id, provider, model, cost_micro_usd, latency_ms) values ('u', 'p', 'm', 1, 1);
+  `);
+  // The same tool call cannot be recorded, and so cannot run, twice.
+  await expect(client.query("insert into tool_execution (conversation_id, turn_id, tool_call_id, tool_name, args) select conversation_id, turn_id, tool_call_id, tool_name, args from tool_execution"))
+    .rejects.toMatchObject({ code: "23505" });
+});
+
+it("lets the app login close an account and keep its orders", async () => {
+  await db.insert(schema.session).values({ id: "s", userId: "u", token: "t", expiresAt: new Date() });
+  await db.update(schema.profile).set({ address: "1 Home Road" });
+  const orders = await db.select().from(schema.order);
+  expect(orders).toHaveLength(1);
+  await deactivateAccount(db, "u");
+  expect(await db.select().from(schema.order)).toEqual(orders);
+  expect((await db.select().from(schema.user))[0]).toMatchObject({ id: "u", name: "Closed account", email: "u@closed.invalid" });
+  expect((await db.select().from(schema.profile))[0]!.address).toBeNull();
+  expect(await db.select().from(schema.session)).toEqual([]);
 });
 
 it("gives the app login server-side time limits", async () => {

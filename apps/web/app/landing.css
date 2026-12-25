@@ -1,0 +1,42 @@
+.landing h2 { font-size: clamp(2rem, 4.2vw, 3.4rem); }
+.top { position: sticky; z-index: 5; top: 0; display: flex; align-items: center; gap: 2rem; padding: .8rem var(--side); background: #fff; }
+.top nav { display: flex; gap: 1.75rem; margin-left: auto; font-weight: 600; } .top nav a { text-decoration: none; padding: .5rem 0; } .top nav a:hover { text-decoration: underline; text-underline-offset: .35em; text-decoration-thickness: 2px; }
+.top .button { min-height: 2.75rem; }
+
+.hero { position: relative; display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); grid-template-rows: 1fr auto; column-gap: 2vw; min-height: min(calc(100svh - 4.4rem), 54rem); padding: 1rem 0 2.5rem var(--side); overflow: clip; }
+.pitch { align-self: center; display: grid; gap: 1.4rem; }
+.hero h1 { font-size: clamp(2.7rem, 6vw, 5.9rem); font-weight: 800; line-height: .98; letter-spacing: -.03em; }
+.pitch > p { max-width: 33rem; font-size: 1.2rem; }
+.wish { display: flex; gap: .4rem; max-width: 34rem; padding: .4rem; border-radius: 1.1rem; box-shadow: 0 0 0 2px var(--ink); background: #fff; }
+.wish:focus-within { box-shadow: 0 0 0 3px var(--leaf); } .wish input { flex: 1; min-height: 3.2rem; padding: 0 1rem; border: 0; background: none; font-size: 1.1rem; outline: 0; } .wish input::placeholder, .composer input::placeholder, .search input::placeholder { color: var(--soft); opacity: 1; }
+.wish button { padding: 0 1.5rem; border-radius: .8rem; background: var(--mango); font-weight: 750; white-space: nowrap; } .wish button:hover { background: #ffd463; }
+.or a { font-weight: 650; }
+.hero .leaf { align-self: center; width: 118%; rotate: -12deg; } .hero .leaf li { rotate: 12deg; }
+.try { grid-column: 1 / -1; display: flex; align-items: center; gap: 1.5rem; padding-right: var(--side); } .try > p { flex: none; }
+.chips { display: flex; flex-wrap: wrap; gap: .5rem; } .chips i { width: 1.5px; background: var(--line); margin: 0 .3rem; }
+.chips button { min-height: 2.75rem; padding: 0 1rem; border-radius: .8rem; background: var(--wash); font-weight: 650; transition: background .15s; } .chips button:not([aria-pressed=true]):hover { background: #dcecc7; }
+.chips [aria-pressed=true] { background: var(--leaf); color: #fff; } .chips .no[aria-pressed=true] { background: var(--chilli); } .chips [aria-pressed=true]:hover { filter: brightness(1.12); }
+
+.how { padding: clamp(3.5rem, 7vw, 6rem) var(--side); background: var(--ink); color: #fff; }
+.how ol { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2rem; margin: 2.5rem 0 1.5rem; } .how ol > li { display: grid; align-content: start; gap: .7rem; } .how h3 { margin-top: .6rem; font-size: 1.35rem; } .how .small, .how ol > li > p { color: #c9d8cb; }
+.shot { display: grid; align-content: center; gap: .7rem; height: 17rem; padding: 1.4rem; border-radius: 1.4rem; background: url(/leaf-tile.webp) center / cover; color: var(--ink); } .shot .bubble { background: #fff; } .shot .you { background: var(--ink); }
+.checks { display: grid; gap: .5rem; } .checks li { display: grid; grid-template-columns: 2.9rem 1fr auto; align-items: center; gap: .7rem; padding: .35rem .9rem .35rem .4rem; border-radius: .9rem; background: #fff; font-weight: 650; } .checks b { color: var(--leaf); } .checks .out { background: #f3e3dd; } .checks .out .food { opacity: .35; filter: grayscale(1); } .checks .out b { color: var(--chilli); }
+.slip { display: grid; gap: .8rem; padding: 1.2rem; background: #fff; border-radius: .9rem; } .slip p { display: flex; justify-content: space-between; } .slip p + p { padding-top: .8rem; border-top: 1.5px dashed var(--line); font-size: 1.15rem; } .slip b { padding: .7rem; border-radius: .7rem; background: var(--mango); text-align: center; }
+
+.menu { padding: clamp(3.5rem, 7vw, 6rem) var(--side); } .menu > div { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 1rem 3rem; margin-bottom: 2rem; } .menu > div p { max-width: 28rem; }
+.cuisines { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1rem; } .cuisines button { position: relative; display: block; width: 100%; aspect-ratio: 1.22; border-radius: 1.4rem; background: url(/leaf-tile.webp) center / cover; overflow: hidden; text-align: left; }
+.cuisines .food { position: absolute; width: 84%; right: -14%; bottom: -26%; transition: transform .6s cubic-bezier(.2, .9, .3, 1); } .cuisines button:hover .food { transform: rotate(14deg) scale(1.05); }
+.cuisines strong { position: absolute; left: .8rem; top: .8rem; padding: .35rem .8rem; border-radius: .6rem; background: #fff; font-size: 1.1rem; font-weight: 750; }
+
+.apps { display: grid; grid-template-columns: 5fr 7fr; gap: 3rem 5vw; padding: clamp(3.5rem, 7vw, 6rem) var(--side); background: var(--wash); } .apps > div { display: grid; align-content: start; gap: 1.2rem; } .apps > div p { font-size: 1.1rem; max-width: 30rem; }
+.apps dl > div { display: grid; grid-template-columns: 13rem 1fr; gap: .2rem 1.5rem; padding: .8rem 0; border-top: 1.5px solid var(--line); } .apps dl > div:first-child { border: 0; padding-top: 0; } .apps code { font: 600 .95rem/1.6 ui-monospace, Consolas, monospace; color: var(--leaf); }
+.landing footer { display: grid; gap: 1.2rem; padding: clamp(3rem, 6vw, 5rem) var(--side) 2.5rem; background: var(--ink); color: #c9d8cb; } .landing footer div { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1.5rem; padding-bottom: 2.5rem; color: #fff; } .landing footer .logo { color: #fff; } .landing footer > p:last-child { max-width: 48rem; font-size: .95rem; } .landing footer :focus-visible { outline-color: #fff; }
+
+@media (max-width: 1000px) {
+  .hero { display: block; padding-top: 1.5rem; min-height: 0; } .pitch { padding-right: var(--side); } .hero .leaf { width: 104%; rotate: -4deg; margin: 1.5rem 0 1rem -1%; } .hero .leaf li { rotate: 4deg; } .try { display: grid; gap: .8rem; }
+  .how ol { grid-template-columns: 1fr; gap: 2.5rem; } .shot { height: auto; min-height: 13rem; } .cuisines { grid-template-columns: repeat(2, 1fr); } .apps { grid-template-columns: 1fr; }
+}
+@media (max-width: 640px) {
+  .top { gap: 1rem; } .top nav { display: none; } .top .button { margin-left: auto; padding: .3rem 1rem; } .pitch > p { font-size: 1.1rem; } .wish input { padding: 0 .6rem; font-size: 1rem; } .wish button { padding: 0 1rem; }
+  .chips i { display: none; } .leaf li span { font-size: .75rem; } .cuisines { gap: .7rem; } .cuisines button { border-radius: 1.1rem; } .cuisines strong { left: .5rem; top: .5rem; padding: .25rem .6rem; font-size: 1rem; } .apps dl > div { grid-template-columns: 1fr; }
+}

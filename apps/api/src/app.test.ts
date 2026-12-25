@@ -113,6 +113,22 @@ it("survives a connection lost during a transaction, and reconnects", async () =
   expect(pool.totalCount).toBe(1);
 });
 
+it("drops a connection that falls silent during a transaction, and never reuses it", async () => {
+  const options: { answers: "everything" | "login" } = { answers: "everything" };
+  const database = await fakeDatabase(options);
+  const { db, pool } = createDb(database.url, 300);
+  cleanups.push(() => pool.end());
+  await expect(db.transaction(async (tx) => {
+    options.answers = "login";
+    await tx.execute("select 2");
+  })).rejects.toThrow();
+  // Reusing it would continue the old transaction for the next user.
+  expect(pool.totalCount).toBe(0);
+  options.answers = "everything";
+  await checkDatabase(pool);
+  expect(database.queries).toEqual(["begin", "select 2", "select 1"]);
+}, 5_000);
+
 it("never repeats a malformed database URL, which could hold a password", () => {
   vi.stubEnv("DATABASE_URL", "postgresql://owner:s3cret@bad host/shop");
   cleanups.push(() => vi.unstubAllEnvs());

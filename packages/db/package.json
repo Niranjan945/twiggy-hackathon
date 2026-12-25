@@ -5,12 +5,15 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./schema": "./src/schema.ts"
+    "./schema": "./src/schema.ts",
+    "./testing": "./src/testing.ts"
   },
   "scripts": {
     "typecheck": "tsc -p .",
     "generate": "drizzle-kit generate",
     "inspect-target": "node --env-file=../../.env.local scripts/inspect-target.ts",
+    "create-app-role": "node --env-file=../../.env.local scripts/create-app-role.ts",
+    "rollback": "node --env-file=../../.env.local scripts/rollback.ts",
     "migrate": "node --env-file=../../.env.local scripts/migrate.ts",
     "import-dataset": "node --env-file=../../.env.local scripts/import-dataset.ts",
     "validate": "node --env-file=../../.env.local scripts/validate.ts"

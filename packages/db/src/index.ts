@@ -1,4 +1,10 @@
+export * from "./accounts.ts";
+export * from "./carts.ts";
+export * from "./catalogue.ts";
+export * from "./checkout.ts";
 export * from "./client.ts";
+export * from "./conversations.ts";
+export type { Db } from "./dataset.ts";
 export * from "./offers.ts";
 export * from "./orders.ts";
 export * as schema from "./schema.ts";

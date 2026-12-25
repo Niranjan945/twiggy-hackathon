@@ -1,6 +1,6 @@
 # Twiggy Genie — AI Failover Strategy and Proof-of-Concept Plan
 
-**Status:** design on paper. Nothing here is implemented yet.
+**Status:** sections 1--7 are implemented in `apps/api/src/agent` in a simpler form and tested with a mock model, not yet with a real provider. A failed turn is not resumed, so no tool can run twice; the idempotency key is conversation, turn, step and call. Sections 8--9 are still a design.
 **Design (TD-19):** one primary model and one fallback per step, with error classification, at most one retry, deadlines and idempotent tool execution.
 **Scope:** the Genie web agent's model calls and voice calls. External MCP clients bring their own model; they are protected by the same backend idempotency and policy, not by this router.
 
@@ -50,7 +50,8 @@ Unknown errors are treated as TRANSIENT_UNAVAILABLE once, then UNKNOWN (fail ove
 
 - At most one retry per provider and three attempts in total per model step.
 - **Backoff:** `delay = min(cap, base × 2^attempt) × random(0.5, 1.0)`, base 250 ms, cap 2 s inside a user turn. Prefer `retry-after` when present.
-- A provider that fails with an auth or config error is skipped for the rest of the turn.
+- A provider that fails with an auth or config error, or that times out, is skipped for the rest of the turn. The next turn tries it again.
+- Groq checks tool calls itself and answers 400 `tool_use_failed` for a wrong one. That is a malformed tool call, not a config error: one retry, then the next provider.
 - Log the provider, error class and latency of every attempt.
 
 ## 6. Context preservation and identity during a switch

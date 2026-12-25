@@ -2,9 +2,94 @@
 
 Each entry: decision, status, reason, consequences. Status is one of **Accepted**, **Proposed (needs PoC)** or **Superseded**. Newest first.
 
+## TD-54 — Sign-up and login without Better Auth
+**Status:** Proposed. **Date:** 25 Dec 2026. Replaces the choice of Better Auth for the submission.
+- Email and password in our own code (`apps/api/src/auth.ts`, `packages/db/src/passwords.ts`): scrypt with N=2^15, r=8, p=3 and a random salt. It uses the existing `user`, `account`, `profile` and `access_token` tables, so it needs no migration and no new grants for the restricted login.
+- A login returns the same `twg_` bearer token that `/mcp` accepts. Better Auth would have added cookies, a second kind of session and a dependency one day before the deadline.
+- Test accounts stay separate: no password, no profile changes, no extra tokens.
+- Not built: checking the email address, resetting a password, Google sign-in. The login limit per email is kept in the memory of one server, so it does not add up over several. Someone can use up another person's ten attempts and block their login for 15 minutes.
+- Changing only the city clears the address. Distances use the centre of the city, because addresses are not turned into coordinates.
+
+## TD-53 — Aligned with the official brief
+**Status:** Proposed (built locally, waiting for review). **Date:** 25 Dec 2026.
+The full problem statement replaces our earlier notes.
+- **A typed "yes" approves in Genie's chat.** Code reads it, not the model (`apps/api/src/agent/yes.ts`): the whole message must be a yes, and it must answer a preview whose total was in the message just before. Above ₹2,000 the server asks again by itself. If the model does not state the total, the server adds the preview.
+- **MCP approval:** see TD-43.
+- **Output schemas** for all eight tools (`apps/api/src/outputs.ts`). Extra fields are allowed.
+- **Search filters** the brief names and we lacked: `cuisine`, `veg_only`, `min_rating`.
+- **Evaluations run to the end:** suggest, preview, yes, order (`apps/api/evals/live.ts`).
+- Not built: sign-up and login (M1), deployment, a public repository.
+
+## TD-52 — Null arguments, slow providers, totals and order IDs
+**Status:** Proposed (built locally, waiting for review). **Date:** 25 Dec 2026.
+Follows from tests with the real models.
+- **Null means left out, in nine optional inputs only:** the seven of `search_restaurants`, `preview_order.max_total` and `track_order.order_id`. Groq's model writes `{"order_id": null}`, and Groq then refused its own answer with 400 `tool_use_failed`. Required fields, and fields with a default such as `user_approved`, still refuse null. The published tool schemas now allow null there; names, required fields and results are unchanged.
+- **`tool_use_failed` is a malformed tool call**, not a wrong setting: one retry, then the next provider.
+- **A provider that times out is skipped for the rest of the turn** and asked again in the next one. Before, each step waited 30 seconds again.
+- **Totals:** an amount called a total must be the server's total of the current cart or of an order. A claim to be the full menu after a search is replaced, and an answer that names one to three dishes of a menu says that it is only a part.
+- **Latest order:** if the model asks for an order ID without having looked, the server looks the order up and shows it. It never cancels by itself.
+- **Budget:** if someone wants several portions and the answer does not mention the budget, the server adds it. Budget enforcement is unchanged.
+- Limits: noticing a request for several portions, or a question for an order ID, works on English words only. Matching names and amounts proves nothing about ingredients, allergens or ratings that a model describes in its own words.
+
+## TD-51 — The server writes menus and checks every answer
+**Status:** Accepted. **Date:** 25 Dec 2026.
+With real models, Groq showed 14 of 22 dishes as the menu and made up two sizes; Bedrock called 8 of 22 "the full menu". The model had received every dish and stopped normally, so this is model behaviour, and it changes from run to run. A prompt cannot rule it out.
+- When the person asks for a menu, or an answer names more than three dishes of one or claims to be complete, the server writes the menu from the `get_menu` result (`apps/api/src/agent/answer.ts`). The web page shows the same result as cards.
+- Every other answer is compared with the tool results of the conversation: dish names with their size, per restaurant, amounts in rupees, offers, and "open" for a closed restaurant. If something does not match, the person sees the last tool's own facts instead, and the log gets the kind of mistake without the words.
+- Limits: it reads names in Latin letters and amounts, not meaning. "All dishes contain dairy" or a wrong rating in a suggestion can still pass. Menus are written in English. External MCP apps write their own answers. Carts, approvals and orders never depended on the model's words.
+
+## TD-50 — Model calls are logged with a prompt version and the commit
+**Status:** Accepted. **Date:** 24 Dec 2026.
+Every model call writes one log line: provider, model, latency, tokens, error class, `PROMPT_VERSION` and the deployed commit. It holds no prompt, message, token or user ID. A test fails when the instructions or a tool's description or input change without a new version; a change in what a tool *does* must be noticed by its author. Only logs for now, no database column.
+
+## TD-49 — Proxies are named by address, and chat is limited per account too
+**Status:** Accepted; the proxy addresses are open until TD-37 is decided. **Date:** 24 Dec 2026.
+- `TRUSTED_PROXIES` was a number of proxies and never looked at who was connecting, so a client that reached the API directly could invent its address. It is now a list of addresses or ranges, checked at startup, and empty by default.
+- Next.js passes a visitor's own `X-Forwarded-For` on unchanged (measured with `next start` 16.5.3). Trusting our web server is only safe behind a host that overwrites the header. Vercel documents that it does.
+- Chat allows 20 messages a minute per address and, separately, 20 per account. The account comes from the verified token. Both counts are in memory, at most 5,000 entries each, so each running copy of the API counts for itself.
+- Open: the AI spending caps (TD-39) are checked before a call and recorded after it. Simultaneous calls can all pass the check, so the caps are not hard ceilings. Fixing that needs a reservation in one database step.
+
+## TD-48 — The website is built around the person's rules, with drawn food and no 3D
+**Status:** Accepted. **Date:** 24 Dec 2026. Replaces the 3D dabba, which is kept in Git history (`5892506`).
+- Food is served on a banana leaf, and dishes that break the chosen rules leave it. Ordering shows Genie, the food and the order side by side; phones get three tabs.
+- The dataset has no photos, so each of its 46 dishes has our own drawing, and the pages say so. They are saved as WebP: as live SVG the landing page scrolled at 11 frames a second on the development laptop, and as WebP at 60. Without three.js the page no longer needs WebGL.
+- A wish typed on the landing page is passed on in session storage, never in the address, so a link from another site cannot make Genie act.
+- `GET /api/cuisines` lists only cuisines with something this person can order. It is for the web page and is not a tool.
+- Changing the rules opens a new account, because a budget and diet belong to an evaluator account. The page says what is lost before saving.
+
+## TD-47 — Without a model, Genie searches by words
+**Status:** Accepted. **Date:** 24 Dec 2026.
+When no AI provider can answer the first step, a simple wish ("biryani under 300") runs `search_restaurants` directly. The reply says that the AI is missing and lists what was searched for. It never changes a cart or order, and it does not try when the message mentions an allergy, a diet, a refusal or an order: missing "no peanuts" would be worse than no answer.
+
+## TD-46 — A budget is optional, and food words must match food
+**Status:** Accepted. **Date:** 24 Dec 2026. The first part amends TD-25 and should be checked against the official brief.
+- `/api/eval/token` accepts a profile without a budget, because 39 of the 40 sample profiles have none. There is then no saved ceiling; `max_total`, the approval and the ₹2,000 rule still apply. A budget that is given stays a hard ceiling. Risk: a misspelled `budget` field is not noticed; the cart then shows no budget.
+- In a search, a word that names a dish or cuisine must match the dish or its cuisine. Restaurant names count only when the request has a word that is not food ("Biryani Express"). Before, "biryani" in Bengaluru returned a dessert shop as an exact match.
+
+## TD-45 — The app only reads the catalogue
+**Status:** Accepted. **Date:** 23 Dec 2026.
+PostgreSQL allows a row lock only with UPDATE on the table, so the app's login had `UPDATE (id)` on `restaurant` and `dish`. Now `lock_catalogue_for_cart` takes the same locks as the owner. It changes nothing and locks only what is in one cart. Dropping the lock was rejected: a price could then change between the check and the order.
+
+## TD-44 — Accounts are closed, not deleted
+**Status:** Accepted. **Date:** 23 Dec 2026.
+The database refuses to delete a user who has orders, even for the owner, and the app cannot delete any user. `deactivateAccount` removes the name, email, address and sign-in data and keeps the orders. Cost: the address inside past orders and chat messages stay until the owner erases them on request.
+
+## TD-43 — How an outside MCP app's user approves an order
+**Status:** Accepted, changed on 25 Dec 2026 after the official brief was supplied (TD-53). **First version:** 23 Dec 2026.
+The brief says: `place_order` requires the confirmation ID from `preview_order` and must never succeed without a valid, unexpired one. It names no approval argument.
+- `user_approved` and `high_value_approved` are gone from `place_order`. They were our invention, a model set one to true by itself, and a call with only the ID was refused.
+- **The app can ask its user** (elicitation): the server sends the saved order to the app, which shows it to the person. Above ₹2,000 there is a second question.
+- **It cannot ask:** a valid confirmation ID is enough, for every kind of account. The assistant is responsible for having asked. No server can see the person behind it.
+- **Above ₹2,000 without questions:** the first call is refused and counts as the first yes. Only a preview made after it can place the order. Repeating the same ID, as a client does after a timeout, never counts as a second yes. A model could still do both steps by itself.
+- What changed for normal accounts: they were refused unless approved on the web page. The brief wants ordering from any assistant, and that page could not show a preview made elsewhere.
+
+## TD-42 — The model cannot approve an order
+**Status:** Accepted, follows TD-24; the rule for a typed "yes" is replaced by TD-53. **Date:** 23 Dec 2026.
+No tool can save an approval, so our chat agent cannot either.
+
 ## TD-41 — Voice is required, and built last
-**Status:** Proposed (team decision). **Date:** 23 Dec 2026.
-The 23 December brief lists voice as mandatory; TD-27 made it optional. Proposal: push-to-talk voice is required for submission, but the order in TD-27 stays. It starts only when text ordering works in the deployed app, and no later than midday on 26 December.
+**Status:** Accepted by the team. **Date:** 23 Dec 2026.
+The 23 December brief lists voice as mandatory; TD-27 made it optional. Decided: push-to-talk voice is required for submission, but the order in TD-27 stays. It starts only when text ordering works in the deployed app, and no later than midday on 26 December.
 
 ## TD-40 — `/mcp` keeps no session
 **Status:** Accepted. **Date:** 23 Dec 2026.
@@ -24,7 +109,7 @@ Railway's trial would end before 31 January, and its Free plan sleeps and may an
 
 ## TD-36 — Restricted login and time limits on the database role
 **Status:** Accepted; applying it to Neon needs approval. **Date:** 23 Dec 2026.
-- The API logs in as `twiggy_app` (`packages/db/sql/app-role.sql`). It cannot change prices, approved totals or placed orders, delete an order directly, or disable triggers. Deleting a user still deletes their orders. Migrations and imports keep the owner.
+- The API logs in as `twiggy_app` (`packages/db/sql/app-role.sql`). It cannot change prices, approved totals or placed orders, delete a user, cart or order, or disable triggers. Migrations and imports keep the owner.
 - Time limits are 3 s for locks, 5 s per statement and 10 s idle in a transaction. They are set on the role because Neon silently ignores them when the client sends them.
 - The pool stays at 5 with a 5 s wait until the deployed API is measured.
 

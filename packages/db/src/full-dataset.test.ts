@@ -1,5 +1,4 @@
 import { fileURLToPath } from "node:url";
-import { PGlite } from "@electric-sql/pglite";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
@@ -8,10 +7,11 @@ import { datasetAvailable, loadDataset, loadInjectedRestaurantIds } from "../scr
 import { importDataset } from "./dataset.ts";
 import * as schema from "./schema.ts";
 import { validateDataset } from "./validate-dataset.ts";
+import { newDatabase } from "./testing.ts";
 
 // In-memory PostgreSQL, never Neon. Reported as skipped when the private dataset is absent.
 it.skipIf(!datasetAvailable)("imports the full dataset twice without changing it", async () => {
-  const client = new PGlite();
+  const client = newDatabase();
   try {
     const db = drizzle(client, { schema });
     const migrationsFolder = fileURLToPath(new URL("../drizzle", import.meta.url));

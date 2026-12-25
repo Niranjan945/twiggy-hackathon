@@ -1,8 +1,18 @@
 import { checkDatabase, createDb, requireDatabaseUrl } from "@twiggy/db";
+import { candidatesFromEnv } from "./agent/models.ts";
 import { buildApp } from "./app.ts";
+import { readConfig } from "./config.ts";
 
-const { pool } = createDb(requireDatabaseUrl());
-const app = buildApp({ logger: true, checkDatabase: () => checkDatabase(pool) });
+const env = readConfig(process.env);
+
+// The restricted login, once scripts/create-app-role.ts has made it.
+const { db, pool } = createDb(requireDatabaseUrl(false, process.env.APP_DATABASE_URL ?? process.env.DATABASE_URL));
+const app = buildApp({
+  logger: true, checkDatabase: () => checkDatabase(pool), db,
+  candidates: candidatesFromEnv(process.env),
+  allowedOrigins: env.ALLOWED_ORIGINS, trustedProxies: env.TRUSTED_PROXIES, simulatorSpeed: env.SIMULATOR_SPEED,
+  commit: env.COMMIT_SHA,
+});
 app.addHook("onClose", () => pool.end());
 
 async function shutDown() {
@@ -14,4 +24,4 @@ async function shutDown() {
 process.once("SIGTERM", shutDown);
 process.once("SIGINT", shutDown);
 
-await app.listen({ port: Number(process.env.PORT ?? 4000), host: process.env.HOST ?? "127.0.0.1" });
+await app.listen({ port: env.PORT, host: env.HOST });

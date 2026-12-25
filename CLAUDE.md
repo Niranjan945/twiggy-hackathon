@@ -1,10 +1,10 @@
 # Twiggy Genie — instructions for Claude Code
 
-AI food-ordering agent for the India AI Open competition (deadline in the brief: 27 Dec 2026, 11:59 PM IST). Planning docs live in `twiggy_genie_documentation_pack/`; read `00_READ_ME.md` first. Decisions are logged in `TECHNICAL_DECISIONS.md`.
+AI food-ordering agent for the India AI Open competition (public rules page, read 23 Dec 2026: submit by **26 Dec 2026, 11:59 PM**; our notes said 27 Dec, so work to the 26th). Planning docs live in `twiggy_genie_documentation_pack/`; read `00_READ_ME.md` first. Decisions are logged in `TECHNICAL_DECISIONS.md`.
 
 ## Current phase
 
-Milestone 1, Foundation: complete and merged; Neon has no tables yet. Next steps: `06_TIMELINE.md`. Migrating or importing into Neon needs the team's approval each time. **Do not start the commerce API, MCP tools, provider adapters, voice or UI features until the team approves the next phase.**
+Milestone 1 is merged. The ordering API, `/mcp`, dataset evaluations, chat agent (`apps/api/src/agent`, tested only with a mock model) and web page are built and tested locally; nothing is deployed and Neon has no tables yet. Next steps: `06_TIMELINE.md`. Migrating or importing into Neon needs the team's approval each time. The team approved local development of the ordering features on 23 Dec 2026. Deploying, merging and paid services still need approval. Voice is mandatory but comes after the text and MCP flow works.
 
 ## Never change (competition contract)
 
@@ -21,13 +21,14 @@ Milestone 1, Foundation: complete and merged; Neon has no tables yet. Next steps
 - AI providers: Bedrock Nova 2 Lite primary, Groq `openai/gpt-oss-120b` text fallback, Sarvam for STT/TTS (see `AI_PROVIDER_ARCHITECTURE.md`). Provider SDKs are imported only inside adapters.
 - Failover is per model step; tools run only after a complete, validated step and are recorded with idempotency keys (`AI_FAILOVER_STRATEGY.md`). Never retry auth/config errors in a loop. Never pretend voice works when it doesn't.
 - Money in integer paise. PostgreSQL transactions for cart/order operations. Money amounts stay within `MAX_PAISE`.
-- Change carts only with `changeCart` and create orders only with `placeOrder` (`packages/db/src/orders.ts`). `placeOrder` does not check diet or allergens: the preview must. `packages/db/drizzle/0001_order_integrity.sql` and the function in `0002_snapshot_totals.sql` protect orders; they are hand-written, so never regenerate them. Never edit an applied migration (TD-33, TD-34). Validate offers with `parseOffer` before inserting them (TD-30, TD-31).
+- Change carts only with `changeCart` and create orders only with `placeOrder` (`packages/db/src/orders.ts`). Both the preview and `placeOrder` check diet and allergens, with `safetyProblem` (`packages/core/src/policy`). `packages/db/drizzle/0001_order_integrity.sql` and the function in `0002_snapshot_totals.sql` protect orders; they are hand-written, so never regenerate them. Never edit an applied migration (TD-33, TD-34). Validate offers with `parseOffer` before inserting them (TD-30, TD-31).
+- The eight tools are defined once, in `apps/api/src/operations.ts`; REST and MCP both run them. Never return restaurant descriptions: they hold prompt injections. `place_order` takes only `confirmation_id`, as the official brief says: never add an approval argument. In our chat, approval is saved by the web button or a typed "yes" that code reads (`agent/yes.ts`); for MCP see `apps/api/src/approval.ts` (TD-43, TD-53).
 - API, web server and Neon all run in Singapore. No Redis (TD-35, TD-38).
-- After a timeout, repeat `placeOrder` only with the same confirmation ID. Set database time limits on the role: Neon ignores them from the client (TD-36). A migration that adds a table also updates `packages/db/sql/app-role.sql`.
+- After a timeout, repeat `placeOrder` only with the same confirmation ID. Set database time limits on the role: Neon ignores them from the client (TD-36). A migration that adds a table also updates `packages/db/sql/app-role.sql` and `rollback.sql`. Never delete users: close them with `deactivateAccount` (TD-44). `0004_keep_order_history.sql` holds a hand-written function: never regenerate it (TD-45).
 
 ## Stack
 
-Next.js with AI Elements (not the Vercel Chatbot starter) · Better Auth · Fastify + TypeScript · PostgreSQL on Neon + Drizzle · Vercel AI SDK (`ai` 7.x) · official MCP TypeScript SDK v2 · Zod · Vitest/Playwright/MCP Inspector · DuckDB for dataset staging · pnpm workspaces.
+Next.js with AI Elements (not the Vercel Chatbot starter) · own email login (TD-54) · Fastify + TypeScript · PostgreSQL on Neon + Drizzle · Vercel AI SDK (`ai` 7.x) · official MCP TypeScript SDK v2 · Zod · Vitest/Playwright/MCP Inspector · DuckDB for dataset staging · pnpm workspaces.
 
 ## Secrets
 

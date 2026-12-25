@@ -1,3 +1,4 @@
+import { safetyProblem } from "@twiggy/core/policy";
 import { FEE_KINDS, MAX_PAISE } from "@twiggy/core/pricing";
 import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -7,20 +8,27 @@ import * as schema from "./schema.ts";
 export type OrderingErrorCode =
   | "cart_not_found" | "dish_not_found" | "invalid_quantity" | "different_restaurant"
   | "confirmation_not_found" | "not_approved" | "high_value_not_approved" | "confirmation_expired" | "confirmation_used"
-  | "cart_changed" | "account_changed" | "price_changed" | "restaurant_closed" | "invalid_snapshot" | "invalid_travel_minutes";
+  | "cart_changed" | "account_changed" | "price_changed" | "restaurant_closed" | "invalid_snapshot" | "invalid_travel_minutes"
+  | "unsafe_dish" | "restaurant_not_found" | "wrong_city" | "cart_empty" | "over_budget" | "order_not_found" | "cannot_cancel";
 
 /** An expected refusal. Nothing was changed. */
 export class OrderingError extends Error {
   readonly code: OrderingErrorCode;
-  constructor(code: OrderingErrorCode) {
+  /** Facts that help explain the refusal, such as the amount over budget. */
+  readonly details: Record<string, unknown>;
+  constructor(code: OrderingErrorCode, details: Record<string, unknown> = {}) {
     super(code);
     this.name = "OrderingError";
     this.code = code;
+    this.details = details;
   }
 }
 
-/** A quantity of 0 removes the dish. */
-export type CartChange = { dishId: string; quantity: number } | "clear";
+/**
+ * Sets the quantity of a dish; 0 removes it. "increase" adds to the quantity
+ * already there. "replaceCart" empties the cart first, in the same transaction.
+ */
+export type CartChange = { dishId: string; quantity: number; increase?: boolean; replaceCart?: boolean } | "clear";
 
 /**
  * The only way to change a cart. It locks the cart and increases its version,
@@ -41,7 +49,11 @@ export async function changeCart(db: Db, input: { userId: string; cartId: string
     } else if (change.quantity === 0) {
       await tx.delete(cartItem).where(and(eq(cartItem.cartId, cartId), eq(cartItem.dishId, change.dishId)));
     } else {
-      const { dishId, quantity } = change;
+      const { dishId, increase, replaceCart } = change;
+      if (replaceCart) await tx.delete(cartItem).where(eq(cartItem.cartId, cartId));
+      const [line] = increase
+        ? await tx.select().from(cartItem).where(and(eq(cartItem.cartId, cartId), eq(cartItem.dishId, dishId))) : [];
+      const quantity = change.quantity + (line?.quantity ?? 0);
       if (!Number.isInteger(quantity) || quantity < 1 || quantity > 50) throw new OrderingError("invalid_quantity");
       const [added] = await tx.select().from(dish).where(eq(dish.id, dishId));
       if (!added) throw new OrderingError("dish_not_found");
@@ -80,7 +92,7 @@ const byDish = (a: { dishId: string }, b: { dishId: string }) => (a.dishId < b.d
  * a new preview is needed. Repeating a successful call returns the same order.
  *
  * travelMinutes is the server's estimate in whole minutes, used only for tracking. Diet and
- * allergen rules are not checked here: the preview must apply them.
+ * allergens are checked again here, in case the profile changed after the preview.
  */
 export async function placeOrder(db: Db, input: { userId: string; confirmationId: string; travelMinutes: number }) {
   const { userId, confirmationId, travelMinutes } = input;
@@ -99,12 +111,12 @@ export async function placeOrder(db: Db, input: { userId: string; confirmationId
       if (!existing) throw new OrderingError("confirmation_used");
       return existing;
     }
-    if (!approved.approvedAt) throw new OrderingError("not_approved");
-    if (approved.payablePaise > schema.HIGH_VALUE_PAISE && !approved.highValueApprovedAt) throw new OrderingError("high_value_not_approved");
     // clock_timestamp(), not now(): now() is fixed before any wait for the lock above.
     const [clock] = await tx.select({ expired: sql<boolean>`${confirmation.expiresAt} <= clock_timestamp()` })
       .from(confirmation).where(eq(confirmation.id, confirmationId));
     if (clock!.expired) throw new OrderingError("confirmation_expired");
+    if (!approved.approvedAt) throw new OrderingError("not_approved");
+    if (approved.payablePaise > schema.HIGH_VALUE_PAISE && !approved.highValueApprovedAt) throw new OrderingError("high_value_not_approved");
 
     // Same lock as changeCart, so the cart cannot change until this finishes.
     const [current] = await tx.select().from(cart).where(eq(cart.id, approved.cartId)).for("update");
@@ -114,12 +126,15 @@ export async function placeOrder(db: Db, input: { userId: string; confirmationId
 
     const [account] = await tx.select().from(profile).where(eq(profile.userId, userId)).for("share");
     if (account?.pricingMode !== approved.pricingMode) throw new OrderingError("account_changed");
-    if (account.accountKind === "evaluator"
-      && (approved.hardBudgetPaise === null || approved.hardBudgetPaise !== account.defaultBudgetPaise)) {
+    // Without a saved budget (TD-46) there is only the limit stated for this order, which the database checks.
+    if (account.accountKind === "evaluator" && account.defaultBudgetPaise !== null && approved.hardBudgetPaise !== account.defaultBudgetPaise) {
       throw new OrderingError("account_changed");
     }
 
-    const [seller] = await tx.select().from(restaurant).where(eq(restaurant.id, approved.restaurantId)).for("share");
+    // From here until commit, nobody can change this restaurant or these dishes. A function owned by the
+    // database owner takes the locks, because the app's login may only read them (0004_keep_order_history.sql).
+    await tx.execute(sql`select lock_catalogue_for_cart(${approved.cartId}::uuid)`);
+    const [seller] = await tx.select().from(restaurant).where(eq(restaurant.id, approved.restaurantId));
     if (!seller?.isOpen) throw new OrderingError("restaurant_closed");
 
     const snapshot = snapshotSchema.safeParse(approved);
@@ -127,15 +142,17 @@ export async function placeOrder(db: Db, input: { userId: string; confirmationId
     const items = snapshot.data.items.sort(byDish);
     const { fees, discounts } = snapshot.data.breakdown;
 
-    const lines = (await tx.select({ dishId: dish.id, name: dish.name, unitPricePaise: dish.pricePaise, quantity: cartItem.quantity, prepMinutes: dish.prepMinutes })
+    const lines = (await tx.select({ dishId: dish.id, name: dish.name, unitPricePaise: dish.pricePaise, quantity: cartItem.quantity, prepMinutes: dish.prepMinutes,
+      vegType: dish.vegType, jainFriendly: dish.jainFriendly, allergens: dish.allergens })
       .from(cartItem).innerJoin(dish, eq(dish.id, cartItem.dishId))
-      .where(eq(cartItem.cartId, approved.cartId)).for("share", { of: dish })).sort(byDish);
+      .where(eq(cartItem.cartId, approved.cartId))).sort(byDish);
     if (lines.length !== items.length || lines.some((l, i) => l.dishId !== items[i]!.dishId || l.quantity !== items[i]!.quantity)) {
       throw new OrderingError("cart_changed");
     }
     if (lines.some((l, i) => l.unitPricePaise !== items[i]!.unitPricePaise || l.name !== items[i]!.name)) {
       throw new OrderingError("price_changed");
     }
+    if (lines.some((l) => safetyProblem(account, l))) throw new OrderingError("unsafe_dish");
     if (lines.reduce((sum, l) => sum + l.unitPricePaise * l.quantity, 0) !== approved.subtotalPaise
       || total(fees) !== approved.feesPaise || total(discounts) !== approved.discountPaise) {
       throw new OrderingError("invalid_snapshot");

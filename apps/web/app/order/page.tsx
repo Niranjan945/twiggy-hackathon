@@ -1,0 +1,241 @@
+"use client";
+
+import Link from "next/link";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { call, chat, placeOrder, RequestError, type Cart, type ChatEvent, type Menu, type Order, type Preview, type SearchResult } from "../api";
+import { DIETS, session, type Login } from "../rules";
+import { Logo, plain, rupees } from "../ui";
+import { Ask, type Question } from "./Ask";
+import { Chat, type Entry } from "./Chat";
+import { FoodPanel, NO_FILTERS, type Filters, type View } from "./Food";
+import { Setup } from "./Setup";
+import { CartCard, Receipt, Track } from "./Tray";
+import "./order.css";
+
+export default function OrderPage() {
+  const [login, setLogin] = useState<Login | null>(null);
+  const [editing, setEditing] = useState<string | null>(null);
+  const [ended, setEnded] = useState(false);
+  const [ready, setReady] = useState(false);
+  useEffect(() => { setLogin(session.get<Login>("login")); setReady(true); }, []);
+  const onReady = (next: Login) => {
+    session.set("login", next);
+    // The same account keeps its chat when only its profile changed.
+    if (next.token !== login?.token) session.set("chat", null);
+    setLogin(next);
+    setEditing(null);
+    setEnded(false);
+  };
+  const onEnd = useCallback(() => { session.set("login", null); setEnded(true); }, []);
+  if (!ready) return <div className="setup" />;
+  const asking = !login || ended || editing !== null;
+  return <>
+    {asking && <Setup current={login && !ended ? login : null} last={login?.rules ?? null} wish={session.get<string>("wish")} warning={editing || undefined} message={ended ? "Your session has ended." : undefined}
+      onReady={onReady} onBack={login && !ended ? () => setEditing(null) : undefined}
+      onLeave={() => { session.set("login", null); session.set("chat", null); setLogin(null); setEditing(null); }} />}
+    {login && !ended && <div hidden={asking}><Shop key={JSON.stringify(login)} {...login} onEnd={onEnd} onEdit={setEditing} /></div>}
+  </>;
+}
+
+const SPICE = { "": {}, mild: { max_spice: "2" }, hot: { min_spice: "3" } };
+
+function Shop({ token, rules, person, onEnd, onEdit }: Login & { onEnd: () => void; onEdit: (warning: string) => void }) {
+  const [tab, setTab] = useState<"genie" | "food" | "order">("food");
+  const [entries, setEntries] = useState<Entry[]>([]);
+  const [view, setView] = useState<View | null>(null);
+  const [filters, setFilters] = useState(NO_FILTERS);
+  const [cuisines, setCuisines] = useState<{ cuisine: string; restaurants: number }[]>([]);
+  const [cart, setCart] = useState<Cart | null>(null);
+  const [preview, setPreview] = useState<Preview | null>(null);
+  const [order, setOrder] = useState<Order | null>(null);
+  const [question, setQuestion] = useState<Question | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [thinking, setThinking] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [stale, setStale] = useState(false);
+  const [notice, setNotice] = useState<{ text: string; bad: boolean } | null>(null);
+  const conversation = useRef<string | undefined>(undefined);
+  const lastResults = useRef<View | null>(null);
+  const request = useRef(0);
+  const add = (entry: Entry) => setEntries((all) => [...all, entry]);
+
+  const fail = useCallback((error: unknown) => {
+    if (error instanceof RequestError && error.status === 401) return onEnd();
+    setNotice({ text: (error as Error).message, bad: true });
+  }, [onEnd]);
+  /** One change at a time, so that two clicks can't race. */
+  async function run(action: () => Promise<void>) {
+    setBusy(true);
+    setNotice(null);
+    try { await action(); } catch (error) { fail(error); } finally { setBusy(false); }
+  }
+  const show = (next: View) => { request.current++; setLoading(false); if (next.kind === "results") lastResults.current = next; setView(next); };
+  /** Loads into the food panel. Only the newest request may fill it. */
+  const load = useCallback(async <T,>(path: string, done: (value: T) => View) => {
+    const mine = ++request.current;
+    setLoading(true);
+    try {
+      const next = done(await call<T>(path, token));
+      if (mine !== request.current) return;
+      if (next.kind === "results") lastResults.current = next;
+      setView(next);
+    } catch (error) { if (mine === request.current) fail(error); } finally { if (mine === request.current) setLoading(false); }
+  }, [token, fail]);
+  const search = useCallback((next: Filters) => {
+    setFilters(next);
+    const query = new URLSearchParams({ query: next.cuisine || next.query, sort: next.sort, limit: "10", ...SPICE[next.spice] });
+    return load<SearchResult>(`/restaurants?${query}`, (results) => ({ kind: "results", by: "you", results }));
+  }, [load]);
+  const openMenu = (id: string) => { setTab("food"); void load<Menu>(`/restaurants/${encodeURIComponent(id)}/menu`, (menu) => ({ kind: "menu", menu })); };
+
+  const refreshCart = useCallback(async () => setCart(await call<Cart>("/cart", token)), [token]);
+  const refreshOrder = useCallback(async () => {
+    try { setOrder(await call<Order>("/orders/latest", token)); setStale(false); } catch (error) {
+      if (error instanceof RequestError && error.status === 404) return;
+      if (error instanceof RequestError && error.status === 401) return onEnd();
+      setStale(true);
+    }
+  }, [token, onEnd]);
+
+  const say = (message: string) => run(async () => {
+    setThinking(true);
+    add({ from: "you", text: message });
+    try { await chat(token, { message, conversation_id: conversation.current }, onEvent); } catch (error) {
+      if (error instanceof RequestError && error.status === 401) throw error;
+      add({ from: "problem", text: (error as Error).message });
+    } finally {
+      setThinking(false);
+      // An answer cut short leaves its last step open.
+      setEntries((all) => all.map((e) => (e.from === "tool" && e.status === "running" ? { ...e, status: "failed", reason: "No answer came back." } : e)));
+      await refreshCart();
+    }
+  });
+
+  const started = useRef(false);
+  useEffect(() => {
+    if (started.current) return;
+    started.current = true;
+    const saved = session.get<{ id?: string; entries: Entry[] }>("chat");
+    if (saved) { conversation.current = saved.id; setEntries(saved.entries); }
+    refreshCart().catch(fail);
+    void refreshOrder();
+    call<{ cuisines: { cuisine: string; restaurants: number }[] }>("/cuisines", token).then((r) => setCuisines(r.cuisines)).catch(() => {});
+    const wish = session.get<string>("wish");
+    const browse = session.get<string>("browse");
+    session.set("wish", null);
+    session.set("browse", null);
+    void search({ ...NO_FILTERS, cuisine: browse ?? "" });
+    if (wish) { setTab("genie"); void say(wish); }
+  });
+  useEffect(() => { if (started.current && !thinking) session.set("chat", { id: conversation.current, entries: entries.slice(-30).map((e) => (e.from === "tool" ? { ...e, results: undefined, menu: undefined } : e)) }); }, [entries, thinking]);
+  useEffect(() => { if (preview) setTab("order"); }, [preview]);
+  useEffect(() => {
+    if (!notice || notice.bad) return;
+    const timer = setTimeout(() => setNotice(null), 3_500);
+    return () => clearTimeout(timer);
+  }, [notice]);
+  // Buttons are switched off or replaced while a change is saved, which drops the keyboard's place. Put it back.
+  const place = useRef<{ panel: Element; dish: string } | null>(null);
+  useEffect(() => {
+    const at = place.current;
+    if (busy || !at) return;
+    place.current = null;
+    if (document.activeElement !== document.body) return;
+    const row = at.panel.querySelector(`[data-dish="${CSS.escape(at.dish)}"]`);
+    (row?.querySelector<HTMLElement>("button:last-of-type") ?? at.panel.querySelector<HTMLElement>("h1, h2"))?.focus();
+  }, [busy]);
+  const moving = order !== null && order.status !== "DELIVERED" && order.status !== "CANCELLED";
+  useEffect(() => {
+    if (!moving) return;
+    const timer = setInterval(refreshOrder, 15_000);
+    return () => clearInterval(timer);
+  }, [moving, refreshOrder]);
+
+  function onEvent(event: ChatEvent) {
+    if (event.type === "conversation") conversation.current = event.conversation_id;
+    if (event.type === "text") add({ from: "genie", text: event.text });
+    if (event.type === "error") add({ from: "problem", text: event.error.message });
+    if (event.type !== "tool") return;
+    if (event.status === "running") return add({ from: "tool", id: event.id, name: event.name, status: "running" });
+    const { result, status } = event;
+    const found = status === "succeeded" && event.name === "search_restaurants" ? result as SearchResult : undefined;
+    const menu = status === "succeeded" && event.name === "get_menu" ? result as Menu : undefined;
+    const refusal = result?.error as { code?: string; message?: string } | undefined;
+    // The server's message is written for the model. This one is for the person.
+    const reason = refusal?.code?.endsWith("not_approved") ? "only you can approve it. Say yes, or use the yes button on your order." : refusal?.message;
+    setEntries((all) => {
+      const at = all.findLastIndex((e) => e.from === "tool" && e.id === event.id && e.status === "running");
+      return all.map((e, i) => (i === at && e.from === "tool" ? { ...e, status, results: found, menu, reason } : e));
+    });
+    if (status !== "succeeded") return;
+    if (found) { setFilters(NO_FILTERS); show({ kind: "results", by: "genie", results: found }); setTab("food"); }
+    if (menu) { show({ kind: "menu", menu }); setTab("food"); }
+    if (event.name === "add_to_cart") { setCart(result as Cart); setPreview(null); }
+    if (event.name === "view_cart") setCart(result as Cart);
+    if (event.name === "preview_order") setPreview(result as Preview);
+    if (event.name === "place_order") { setPreview(null); void refreshOrder(); setTab("order"); }
+    if (event.name === "track_order" || event.name === "cancel_order") setOrder(result as Order);
+  }
+
+  const setQuantity = (dish_id: string, name: string, quantity: number, replace_cart = false) => run(async () => {
+    const panel = document.activeElement?.closest("main, aside");
+    if (panel) place.current = { panel, dish: dish_id };
+    const had = preview !== null;
+    setPreview(null);
+    try {
+      setCart(await call<Cart>("/cart/items", token, { dish_id, quantity, mode: "set", replace_cart }));
+      setNotice({ text: `${quantity === 0 ? `${name} removed` : `${quantity} × ${name} in your cart`}${had ? ". Review the order again." : ""}`, bad: false });
+    } catch (error) {
+      if (!(error instanceof RequestError && error.code === "different_restaurant")) throw error;
+      setQuestion({
+        title: "Start a new cart?", text: `An order comes from one restaurant. Your cart has food from ${cart?.restaurant?.name ?? "another one"}, and adding ${name} would empty it.`,
+        yes: "Empty it and add this", no: "Keep my cart", act: () => { void setQuantity(dish_id, name, quantity, true); },
+      });
+    }
+  });
+  const review = () => run(async () => setPreview(await call<Preview>("/orders/preview", token, {})));
+  const approve = (highValue: boolean) => run(async () => {
+    try {
+      setOrder(await placeOrder(token, preview!, highValue));
+      setPreview(null);
+      setNotice({ text: "Order placed", bad: false });
+    } catch (error) {
+      // Keep the receipt after a lost answer, so that trying again uses the same confirmation.
+      if (error instanceof RequestError && error.status < 500) setPreview(null);
+      throw error;
+    } finally { await refreshCart(); }
+  });
+  const cancel = () => setQuestion({
+    title: "Cancel this order?", text: `${order!.restaurant} will stop, and this can’t be undone.`, yes: "Yes, cancel it", no: "Keep my order",
+    act: () => { void run(async () => { try { setOrder(await call<Order>(`/orders/${order!.order_id}/cancel`, token, {})); } catch (error) { await refreshOrder(); throw error; } }); },
+  });
+
+  const count = cart?.items.reduce((sum, i) => sum + i.quantity, 0) ?? 0;
+  const lastSaid = entries.findLast((e) => e.from === "genie");
+  // That answer holds a whole menu, which the food panel shows by itself.
+  const saidMenu = entries.findLast((e) => e.from === "tool")?.name === "get_menu";
+  const losses = [count > 0 && "empties your cart", moving && "stops showing your current order here"].filter(Boolean).join(" and ");
+  const summary = [rules.diet === "nonveg" ? "Veg and non-veg" : DIETS.find(([d]) => d === rules.diet)![1], ...rules.allergens.map((a) => `no ${plain(a)}`), rules.budget ? `up to ${rupees(rules.budget)}` : "no budget limit"].join(", ");
+  return (
+    <div className={`shop on-${tab}`}>
+      <header>
+        <Link href="/" aria-label="Twiggy Genie, home"><Logo /></Link>
+        <button className="rules" onClick={() => onEdit(losses && !person ? `Saving new rules ${losses}.` : "")}><strong>{person ? `${person.name}, ${rules.city}` : rules.city}</strong><span>{summary}</span><em>{person ? "Account" : "Change"}</em></button>
+      </header>
+      <Chat entries={entries} thinking={thinking} blocked={busy} onSay={say} onShow={(results) => { show({ kind: "results", by: "genie", results }); setTab("food"); }} onMenu={(menu) => { show({ kind: "menu", menu }); setTab("food"); }} />
+      <main><FoodPanel view={view} filters={filters} cuisines={cuisines} loading={loading} cart={cart} busy={busy} city={rules.city} said={lastSaid?.from === "genie" && !thinking && !saidMenu ? lastSaid.text : null}
+        onFilter={search} onMenu={openMenu} onBack={() => (lastResults.current ? show(lastResults.current) : void search(filters))} onChoose={(d, n) => setQuantity(d.dish_id, d.name, n)} onRetry={() => search(filters)} /></main>
+      <aside aria-label="Your order">
+        {preview && <Receipt key={preview.confirmation_id} preview={preview} busy={busy} onApprove={approve} onReview={review} onClose={() => setPreview(null)} />}
+        {!preview && order && moving && <Track order={order} busy={busy} stale={stale} onCancel={cancel} onRefresh={refreshOrder} />}
+        {!preview && <CartCard cart={cart} busy={busy} onQuantity={setQuantity} onReview={review} onMenu={openMenu} />}
+        {!preview && order && !moving && <Track order={order} busy={busy} stale={false} onCancel={cancel} onRefresh={refreshOrder} />}
+      </aside>
+      <nav className="tabs" aria-label="Sections">
+        {([["genie", "Genie"], ["food", "Food"], ["order", "Order"]] as const).map(([id, label]) => <button key={id} className={`to-${id}`} aria-current={tab === id ? "page" : undefined} onClick={() => setTab(id)}>{label}{id === "order" && count > 0 && <b aria-label={`${count} in the cart`}>{count}</b>}</button>)}
+      </nav>
+      <div className="toast" role={notice?.bad ? "alert" : "status"}>{notice && <p className={notice.bad ? "bad" : ""}>{notice.text}{notice.bad && <button onClick={() => setNotice(null)}>Dismiss</button>}</p>}</div>
+      {question && <Ask key={question.title} question={question} onClose={() => setQuestion(null)} />}
+    </div>
+  );
+}

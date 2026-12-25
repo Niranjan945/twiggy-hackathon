@@ -2,19 +2,20 @@ import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { PGlite } from "@electric-sql/pglite";
+import type { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { pendingMigrations } from "./migrations.ts";
 import * as schema from "./schema.ts";
+import { newDatabase } from "./testing.ts";
 
 const migrationsFolder = fileURLToPath(new URL("../drizzle", import.meta.url));
 let client: PGlite;
 let copy: string;
 const db = () => drizzle(client, { schema });
 beforeEach(async () => {
-  client = new PGlite();
+  client = newDatabase();
   copy = await mkdtemp(join(tmpdir(), "twiggy-migrations-"));
   await cp(migrationsFolder, copy, { recursive: true });
 });

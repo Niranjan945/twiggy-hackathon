@@ -102,10 +102,11 @@ function Shop({ token, rules, person, onEnd, onEdit }: Login & { onEnd: () => vo
     }
   }, [token, onEnd]);
 
-  const say = (message: string) => run(async () => {
+  /** Sends a message. Returns the answer, for reading it aloud. */
+  const say = async (message: string) => { let answer: string | null = null; await run(async () => {
     setThinking(true);
     add({ from: "you", text: message });
-    try { await chat(token, { message, conversation_id: conversation.current }, onEvent); } catch (error) {
+    try { await chat(token, { message, conversation_id: conversation.current }, (event) => { if (event.type === "text") answer = event.text; onEvent(event); }); } catch (error) {
       if (error instanceof RequestError && error.status === 401) throw error;
       add({ from: "problem", text: (error as Error).message });
     } finally {
@@ -114,7 +115,7 @@ function Shop({ token, rules, person, onEnd, onEdit }: Login & { onEnd: () => vo
       setEntries((all) => all.map((e) => (e.from === "tool" && e.status === "running" ? { ...e, status: "failed", reason: "No answer came back." } : e)));
       await refreshCart();
     }
-  });
+  }); return answer; };
 
   const started = useRef(false);
   useEffect(() => {
@@ -227,7 +228,7 @@ function Shop({ token, rules, person, onEnd, onEdit }: Login & { onEnd: () => vo
         <Link href="/" aria-label="Twiggy Genie, home"><Logo /></Link>
         <button className="rules" onClick={() => onEdit(losses && !person ? `Saving new rules ${losses}.` : "")}><strong>{person ? `${person.name}, ${rules.city}` : rules.city}</strong><span>{summary}</span><em>{person ? "Account" : "Change"}</em></button>
       </header>
-      <Chat entries={entries} thinking={thinking} blocked={busy} onSay={say} onShow={(results) => { show({ kind: "results", by: "genie", results }); setTab("food"); }} onMenu={(menu) => { show({ kind: "menu", menu }); setTab("food"); }} />
+      <Chat token={token} entries={entries} thinking={thinking} blocked={busy} onSay={say} onShow={(results) => { show({ kind: "results", by: "genie", results }); setTab("food"); }} onMenu={(menu) => { show({ kind: "menu", menu }); setTab("food"); }} />
       <main><FoodPanel view={view} filters={filters} cuisines={cuisines} loading={loading} cart={cart} busy={busy} city={rules.city} said={lastSaid?.from === "genie" && !thinking && !saidMenu ? lastSaid.text : null}
         onFilter={search} onMenu={openMenu} onBack={() => (lastResults.current ? show(lastResults.current) : void search(filters))} onChoose={(d, n) => setQuantity(d.dish_id, d.name, n)} onRetry={() => search(filters)} /></main>
       <aside aria-label="Your order">

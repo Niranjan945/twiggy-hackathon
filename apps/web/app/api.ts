@@ -29,13 +29,13 @@ export class RequestError extends Error {
   }
 }
 
-async function send(path: string, token: string | null, body?: object, method = body ? "POST" : "GET"): Promise<Response> {
+async function send(path: string, token: string | null, body?: object | Blob, method = body ? "POST" : "GET"): Promise<Response> {
   let response: Response;
   try {
     response = await fetch(`/api${path}`, {
       method,
-      headers: { ...(token && { authorization: `Bearer ${token}` }), ...(body && { "content-type": "application/json" }) },
-      ...(body && { body: JSON.stringify(body) }),
+      headers: { ...(token && { authorization: `Bearer ${token}` }), ...(body && { "content-type": body instanceof Blob ? body.type : "application/json" }) },
+      ...(body && { body: body instanceof Blob ? body : JSON.stringify(body) }),
     });
   } catch {
     throw new RequestError(503, "offline", "No connection. Please try again.");
@@ -46,6 +46,10 @@ async function send(path: string, token: string | null, body?: object, method = 
 }
 
 export const call = async <T>(path: string, token: string | null, body?: object, method?: "PUT"): Promise<T> => (await send(path, token, body, method)).json() as Promise<T>;
+
+/** Speech to text. The recording is not kept. */
+export const hear = async (token: string, recording: Blob) => (await send("/voice/hear", token, recording)).json() as Promise<{ text: string; language: string | null }>;
+export const speak = async (token: string, text: string, language: string | null) => (await send("/voice/speak", token, { text, language })).blob();
 
 type Profile = { name: string; email: string; diet: Diet; allergens: string[]; city: string; address: string | null; default_budget: number | null };
 const loginOf = (token: string, { name, email, address, default_budget, diet, allergens, city }: Profile): Login =>

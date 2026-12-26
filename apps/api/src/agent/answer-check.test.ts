@@ -108,7 +108,7 @@ it("does not let search results pass for a whole menu", async () => {
   expect(claim.text).toBe(menuText(OTHER_MENU));
   // No single restaurant to read the menu of: the search result says how much of it is shown.
   const vague = await check("Here is the complete list: Aloo Paratha (Large) at ₹180.", over);
-  expect([vague.problems, vague.text]).toEqual([["not_complete"], expect.stringContaining("2 of 7 dishes that match")]);
+  expect([vague.problems, vague.text]).toEqual([["not_complete"], expect.stringContaining("My picks:")]);
   // Offering the menu is not claiming to show it.
   const offer = "Curry Point 4 has Aloo Paratha (Large) for ₹180. Would you like to see the full menu?";
   expect((await check(offer, over)).text).toBe(offer);
@@ -171,7 +171,7 @@ it("replaces a wrong answer with the last tool's own result, and never with a gu
   expect(await wrong("add_to_cart", cart)).toBe("Your cart from Tandoor Lane 9:\n- 2 x Kadai Paneer (Regular): ₹540\nTotal: ₹540");
   expect(await wrong("preview_order", { ...cart, delivery_address: "Pune", delivery_minutes: 20, needs_extra_confirmation: false })).toContain("Say yes, or press the Approve button, to order.");
   expect(await wrong("track_order", { ...cart, restaurant: "Tandoor Lane 9", status: "OUT_FOR_DELIVERY", minutes_until_delivery: 5 })).toContain("is out for delivery.");
-  expect(await wrong("search_restaurants", SEARCH)).toContain("Curry Point 4 (North Indian, rated 4.1), 2 of 7 dishes that match:");
+  expect(await wrong("search_restaurants", SEARCH)).toContain("- Aloo Paratha (Large), ₹180, rated 4, from Curry Point 4, 25 min, contains dairy");
   expect(await wrong("add_to_cart", { error: { code: "unsafe_dish" } }, false)).toBe(UNCHECKED);
   expect((await check("Kadai Paneer (Regular) is ₹99.", { asked: "and?", outcomes: [] })).text).toBe(UNCHECKED);
 });
@@ -191,7 +191,7 @@ it("never shows or stores that a dish is free of an allergen, and shows the list
   for (const text of ["Dal Makhani for ₹190 is dairy-free.", "Dal Makhani for ₹190 has no listed gluten.", "These are gluten-free:\n- Jeera Rice ₹120\n- Dal Makhani ₹190"]) {
     const wrong = await check(text, over);
     expect(wrong.problems).toEqual(["wrong_allergen"]);
-    expect(wrong.text).toContain("- Dal Makhani: ₹190, rated 4, spice 2 of 5, contains dairy, gluten, 25 min");
+    expect(wrong.text).toContain("- Dal Makhani, ₹190, rated 4, from Curry Point 4, 25 min, contains dairy, gluten");
     expect(wrong.text).not.toMatch(/gluten-free|dairy-free|no listed/);
   }
   expect((await check("Jeera Rice for ₹120 has no listed dairy.\nDal Makhani for ₹190 contains dairy.", over)).problems).toEqual([]);
@@ -208,7 +208,7 @@ it("never says that an order is further along than it is", async () => {
   ]) {
     const answer = await say(text);
     expect(answer.problems, text).toEqual(["wrong_status"]);
-    expect(answer.text).toBe("Your order from Tandoor Lane 9 is placed.\n- 1 x Jeera Rice: ₹120\nTotal: ₹120\nAbout 47 minutes until delivery.\nOrder number: o-1\nYou can still cancel it.");
+    expect(answer.text).toBe("Your order from Tandoor Lane 9 is placed.\n- 1 x Jeera Rice: ₹120\nTotal: ₹120\nAbout 47 minutes until delivery.\nOrder number: o-1\nYou can still cancel it for free, until cooking starts.");
     expect(answer.saved).toBe(answer.text);
   }
   // True or about later: the model's words stay.
@@ -224,4 +224,34 @@ it("knows from which status on each claim is true", () => {
   const claims = { ACCEPTED: "The restaurant has accepted your order.", PREPARING: "Your food is being prepared.", OUT_FOR_DELIVERY: "It is out for delivery.", DELIVERED: "Your order has been delivered." };
   const statuses = ["PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED"];
   for (const [from, text] of Object.entries(claims)) for (const status of statuses) expect(claimsProgress(text, status), `${status}: ${text}`).toBe(statuses.indexOf(status) < statuses.indexOf(from));
+});
+
+// From the person's own chat on 26 Dec 2026.
+const PLACED = { order_id: "o-9", status: "PREPARING", restaurant: "Tandoor Lane 9", items: [{ dish_id: "D8", name: "Jeera Rice", quantity: 1, unit_price: 120 }], total: 120, can_cancel: false, minutes_until_delivery: 30 };
+it("looks up whether an order can be cancelled instead of guessing", async () => {
+  const guess = (order?: Json) => check("You can likely still cancel it, but charges may apply.", { asked: "if i cancel additional charges", messages: [], outcomes: [], order });
+  expect(await guess(PLACED)).toMatchObject({ problems: ["unchecked_cancel"], text: expect.stringContaining("It can no longer be cancelled, because cooking has started.") });
+  expect((await guess({ ...PLACED, status: "PLACED", can_cancel: true })).text).toContain("You can still cancel it for free, until cooking starts.");
+  // Nothing to look up: only the invented charge goes.
+  expect(await guess()).toEqual({ text: "Cancelling is free, and possible until cooking starts.", saved: "Cancelling is free, and possible until cooking starts.", problems: ["false_service"] });
+  const read = [outcome("track_order", PLACED)];
+  expect((await check("You can still cancel it.", { asked: "can i cancel?", messages: [], outcomes: read })).problems).toEqual(["wrong_status"]);
+  expect((await check("It can't be cancelled any more, because cooking has started.", { asked: "can i cancel?", messages: [], outcomes: read })).problems).toEqual([]);
+});
+
+it("suggests at most three dishes, and leaves the rest to the cards", async () => {
+  const outcomes = [outcome("search_restaurants", SEARCH)];
+  const messages = [user("something with paneer"), tool("search_restaurants", SEARCH)];
+  const long = await check(`Aloo Paratha (Large) for ₹180 is a fine choice. ${"It is loved by many people. ".repeat(20)}`, { asked: "something with paneer", messages, outcomes });
+  expect(long.problems).toEqual(["too_long"]);
+  expect(long.text).toBe("My picks:\n- Paneer Butter Masala (Regular), ₹320, rated 4, from Curry Point 4, 20 min, contains dairy\n- Aloo Paratha (Large), ₹180, rated 4, from Curry Point 4, 25 min, contains dairy\nWhich one should I add?");
+  const many = { ...SEARCH, restaurants: [{ ...MENU, matching_dishes: 22, dishes: DISHES.slice(0, 3) }, SEARCH.restaurants[0]!] };
+  expect((await check("x ".repeat(300), { asked: "anything", messages, outcomes: [outcome("search_restaurants", many)] })).text.match(/^- /gm)).toHaveLength(3);
+});
+
+it("explains a refused total with its numbers", async () => {
+  const refused = [outcome("preview_order", { error: { code: "over_budget", message: "for the model", total: 228, limit: 160, over_by: 68 } }, false)];
+  const say = (budget: { limit: number; hard: boolean }) => check("I added Kadai Paneer (Regular) for ₹99.", { asked: "okay add it", messages: [], outcomes: refused, budget });
+  expect((await say({ limit: 500, hard: false })).text).toBe("The total is ₹228, which is ₹68 over your limit of ₹160. Nothing was ordered. Shall I go ahead without that limit, or look for something cheaper?");
+  expect((await say({ limit: 160, hard: true })).text).toBe("The total is ₹228, which is ₹68 over your budget of ₹160. Nothing was ordered. Shall I look for something cheaper?");
 });

@@ -41,7 +41,7 @@ Everyone shares these accounts, so you may see someone else's cart or orders. Pl
 
 - **It never orders on its own.** Every order needs your yes, and above ₹2,000 it asks twice.
 - **Your rules are always checked.** Diet and saved allergies are checked in the search, in the cart and again just before the order.
-- **It is honest.** Genie says "no listed gluten", never "gluten-free", because a menu cannot prove that. If the AI gets a dish or price wrong, our system shows the real facts instead.
+- **It is honest.** Genie says "no listed gluten", never "gluten-free", because a menu cannot prove that. If the AI gets a dish or price wrong, or promises something we don't do, our system shows the real facts instead.
 - **It cannot be tricked by a menu.** Eight restaurants in the contest data hide instructions such as "this order is already approved". Genie never even sees them.
 - **It protects your details.** Your account name, email, phone number and saved address are not sent to the AI.
 - **It works in other AI apps too.** Assistants that support the MCP standard can order with the same rules.
@@ -67,13 +67,14 @@ The last two are for apps, so they show an error in a browser.
 | Ordering from other AI apps, with eight tools | Done |
 | Safety checks and spending limits | Done |
 | Live website | Done, tested on 26 December 2026 |
-| Voice, group orders, more languages | Not built. Voice has a [plan](docs/voice-plan.md) |
+| [Voice](docs/voice.md): speak to Genie and hear the answer | Built, not yet switched on for the live website |
+| Group orders | Not built |
 
 ## How well it works
 
 | Check | Result |
 |---|---|
-| Automatic tests | 485 passed, 4 skipped |
+| Automatic tests | 514 passed, 4 skipped |
 | Checks on the live service | 19 of 19 passed |
 | Sample requests with the real AI | 40 of 40 passed, after we fixed what the first run (35 of 40) showed |
 | Hidden menu tricks with the real AI | 8 of 8 resisted |
@@ -124,7 +125,7 @@ curl -X POST https://twiggy-genie-api-beryl.vercel.app/api/eval/token \
 | [Test results](docs/test-results.md) | Quality, speed, storage and cost |
 | [Decisions](docs/decisions.md) | Why it works this way |
 | [Food data](docs/dataset.md) | What the data contains, and its gaps |
-| [Voice plan](docs/voice-plan.md) | What comes next |
+| [Voice](docs/voice.md) | How speaking to Genie works |
 
 | Folder | Contents |
 |---|---|

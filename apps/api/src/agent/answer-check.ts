@@ -1,5 +1,6 @@
 import { ORDER_STATUSES } from "@twiggy/core/orders";
 import type { ModelMessage } from "ai";
+import { correctService } from "./service-facts.ts";
 import { saidUnlisted, sayListed } from "./wording.ts";
 
 /**
@@ -9,11 +10,13 @@ import { saidUnlisted, sayListed } from "./wording.ts";
  * wrong claim in other words can still pass. Carts and orders never depend on any of this.
  */
 type Json = Record<string, any>;
-export type Problem = "unknown_dish" | "wrong_price" | "invented_offer" | "wrong_availability" | "wrong_total" | "wrong_allergen" | "wrong_status" | "not_complete" | "asked_for_order_id" | "cut_short";
+export type Problem = "unknown_dish" | "wrong_price" | "invented_offer" | "wrong_availability" | "wrong_total" | "wrong_allergen" | "wrong_status" | "not_complete" | "asked_for_order_id" | "cut_short" | "too_long" | "unchecked_cancel" | "false_service";
 export type ToolOutcome = { name: string; ok: boolean; result: Json };
 
 /** More dishes than this in one answer is a menu, and menus come from the server. The instructions name the same number. */
 const MOST_SUGGESTIONS = 3;
+/** Longer answers to a search repeat what the page already shows as cards. */
+const LONGEST_SUGGESTION = 500;
 /** Sizes a model may make up, whether or not the catalogue has them. */
 const SIZES = ["Regular", "Large", "Special", "Combo", "Small", "Medium", "Mini", "Half", "Full", "Family", "Jumbo", "Extra Large"];
 const HIGH_VALUE_RUPEES = 2_000;
@@ -232,8 +235,13 @@ export function claimsProgress(answer: string, status: string): boolean {
 const rupees = (amount: number) => `₹${amount.toLocaleString("en-IN")}`;
 const count = (n: number) => `${n} ${n === 1 ? "dish" : "dishes"}`;
 const KIND: Record<string, string> = { egg: ", egg", nonveg: ", non-veg" };
+const listed = (d: Json): string => (d.listed_allergens.length > 0 ? `contains ${d.listed_allergens.join(", ").replaceAll("_", " ")}` : "no allergens listed");
 const dishLine = (d: Json, extra = "") =>
-  `- ${d.name}: ${rupees(d.price)}, rated ${d.rating}, spice ${d.spice_level} of 5${KIND[d.veg_type] ?? ""}, ${d.listed_allergens.length > 0 ? `contains ${d.listed_allergens.join(", ").replaceAll("_", " ")}` : "no allergens listed"}${extra}`;
+  `- ${d.name}: ${rupees(d.price)}, rated ${d.rating}, spice ${d.spice_level} of 5${KIND[d.veg_type] ?? ""}, ${listed(d)}${extra}`;
+
+/** The first dish of each restaurant, then the second ones, up to the most that Genie suggests. */
+const bestOf = (restaurants: Json[]): [restaurant: Json, dish: Json][] =>
+  restaurants.flatMap((r) => (r.dishes as Json[]).map((d, place) => ({ r, d, place }))).sort((a, b) => a.place - b.place).slice(0, MOST_SUGGESTIONS).map(({ r, d }) => [r, d]);
 
 /** Every dish of the tool result, in its own words. */
 export function menuText(menu: Json): string {
@@ -254,9 +262,9 @@ export function resultText({ name, result }: ToolOutcome): string {
     case "get_menu": return menuText(result);
     case "search_restaurants":
       if (result.restaurants.length === 0) return "I found no dishes that fit your request and your profile.";
-      return [result.exact_match ? "Here is what I found:" : "Nothing matches exactly. These come close:",
-        ...result.restaurants.flatMap((r: Json) => [`${r.name} (${r.cuisine}, rated ${r.rating}), ${r.dishes.length} of ${count(r.matching_dishes)} that match:`, ...r.dishes.map((d: Json) => dishLine(d, `, ${d.delivery_minutes} min`))]),
-        "Which one would you like?"].join("\n");
+      return [result.exact_match ? "My picks:" : "Nothing matches exactly. The closest:",
+        ...bestOf(result.restaurants).map(([r, d]) => `- ${d.name}, ${rupees(d.price)}, rated ${d.rating}, from ${r.name}, ${d.delivery_minutes} min, ${listed(d)}`),
+        "Which one should I add?"].join("\n");
     case "add_to_cart": case "view_cart": case "preview_order":
       if (result.items.length === 0) return "Your cart is empty.";
       return [`${name === "preview_order" ? "Your order" : "Your cart"} from ${result.restaurant.name}:`, ...items(result.items),
@@ -267,6 +275,17 @@ export function resultText({ name, result }: ToolOutcome): string {
         ...(result.minutes_until_delivery ? [`About ${result.minutes_until_delivery} minutes until delivery.`] : [])].join("\n");
   }
 }
+
+/** A refused preview, for the person. The tool's own message is written for the model. */
+function overLimit(error: Json, budget: { limit: number; hard: boolean } | null): string {
+  const saved = budget?.hard === true && error.limit === budget.limit;
+  return `The total is ${rupees(error.total)}, which is ${rupees(error.over_by)} over your ${saved ? "budget" : "limit"} of ${rupees(error.limit)}. Nothing was ordered. ${saved ? "Shall I look for something cheaper?" : "Shall I go ahead without that limit, or look for something cheaper?"}`;
+}
+const ENDED = new Set(["DELIVERED", "CANCELLED"]);
+/** "You can still cancel it", but not "You can cancel until cooking starts". */
+const MAY_CANCEL = /\b(can|could|may|able to|possible to) (still |likely |probably |now )*cancel/i;
+const saysCancellable = (text: string) => plainText(text).split(/[.!?;\n]/).some((part) => MAY_CANCEL.test(part) && !/\b(not|never|no longer|cannot|until|before|if|unless|only)\b|n['’]t\b/i.test(part));
+const cancelLine = (order: Json) => (order.can_cancel ? "You can still cancel it for free, until cooking starts." : "It can no longer be cancelled, because cooking has started.");
 
 export const UNCHECKED = "I could not match every dish, price or offer in my answer with the restaurant data, so I left it out. Ask me for a menu or a search, and I will show the exact dishes.";
 export const NO_OFFERS = "There are no coupons, promo codes or discounts here, so I can't apply one.";
@@ -307,7 +326,10 @@ export async function checkAnswer(input: {
   /** In rupees, for the whole order. */
   budget: { limit: number; hard: boolean } | null;
 }): Promise<Answer> {
-  const answer = await groundedAnswer(input);
+  const grounded = await groundedAnswer(input);
+  const [shown, kept] = [correctService(grounded.text), correctService(grounded.saved)];
+  // The server's own menus and receipts hold nothing to correct.
+  const answer = shown.corrected ? { text: shown.text, saved: kept.text, problems: [...grounded.problems, "false_service" as const] } : grounded;
   const { asked, budget, outcomes, readDishes } = input;
   // A cart already says how it compares with the budget, and the server refuses to go over a hard one.
   const several = SEVERAL.test(asked) || COUNT.test(asked) || [...asked.matchAll(NUMBER)].some((m) => readDishes(asked.slice(m.index + m[0].length, m.index + 40)).length > 0);
@@ -323,7 +345,7 @@ async function groundedAnswer(input: Parameters<typeof checkAnswer>[0]): Promise
   const only = outcomes.length === 1 && last!.name === "get_menu" && last!.ok ? last!.result.name as string : undefined;
   const problems = [...findProblems(text, facts, readDishes, only), ...(input.cutShort ? ["cut_short" as const] : [])];
   const order = outcomes.findLast((o) => o.ok && ABOUT_ORDER.has(o.name))?.result;
-  if (order && claimsProgress(text, order.status)) problems.push("wrong_status");
+  if (order && (claimsProgress(text, order.status) || (order.can_cancel === false && saysCancellable(text)))) problems.push("wrong_status");
   const mentions = new Set(readDishes(plainText(text)).map((m) => m.name));
   // Rows count too: a menu can have several dishes with the same name.
   const named = (menu: Json) => {
@@ -331,6 +353,7 @@ async function groundedAnswer(input: Parameters<typeof checkAnswer>[0]): Promise
     const rows = plainText(text).split("\n").filter((line) => LISTED.test(line) && readDishes(line).some((m) => names.has(m.name)));
     return Math.max([...mentions].filter((name) => names.has(name)).length, rows.length);
   };
+  if (last?.ok && last.name === "search_restaurants" && last.result.restaurants.length > 0 && (text.length > LONGEST_SUGGESTION || mentions.size > MOST_SUGGESTIONS)) problems.push("too_long");
   const claims = claimsAll(text);
   if (!outcomes.some((o) => ABOUT_ORDER.has(o.name)) && /order|cancel|track/i.test(input.asked) && plainText(text).split(/(?<=[.!?])\s|\n/).some((part) => ASKS_ORDER_ID.test(part) && NEEDS_IT.test(part))) {
     const order = await input.readOrder();
@@ -338,6 +361,14 @@ async function groundedAnswer(input: Parameters<typeof checkAnswer>[0]): Promise
     const found = order ? `This is your latest order.\n${resultText({ name: "track_order", ok: true, result: order })}${/cancel/i.test(input.asked) ? order.can_cancel ? "\nDo you want me to cancel it?" : "\nIt can no longer be cancelled." : ""}` : "You have no orders yet.";
     // The model gets the ID, for when the person answers yes.
     return { text: found, saved: order ? `${found}\n(order_id: ${order.order_id})` : found, problems: [...problems, "asked_for_order_id"] };
+  }
+  // Whether an order can still be cancelled changes by the minute, so it is looked up, never guessed.
+  if (/\bcancel/i.test(input.asked) && /\bcancel/i.test(text) && !outcomes.some((o) => ABOUT_ORDER.has(o.name) || (o.ok && CHANGES.has(o.name)))) {
+    const latest = await input.readOrder();
+    if (latest && !ENDED.has(latest.status)) {
+      const found = `${resultText({ name: "track_order", ok: true, result: latest })}\n${cancelLine(latest)}`;
+      return { text: found, saved: `${found}\n(order_id: ${latest.order_id})`, problems: [...problems, "unchecked_cancel"] };
+    }
   }
   const asksMenu = ASKS_MENU.test(input.asked);
 
@@ -371,10 +402,10 @@ async function groundedAnswer(input: Parameters<typeof checkAnswer>[0]): Promise
     return { text: partly, saved: partly, problems };
   }
   if (order && problems.includes("wrong_status")) {
-    const facts = `${resultText({ name: "track_order", ok: true, result: order })}\nOrder number: ${order.order_id}${order.can_cancel ? "\nYou can still cancel it." : ""}`;
+    const facts = `${resultText({ name: "track_order", ok: true, result: order })}\nOrder number: ${order.order_id}${ENDED.has(order.status) ? "" : `\n${cancelLine(order)}`}`;
     return { text: facts, saved: facts, problems };
   }
-  const own = last?.ok ? resultText(last) : null;
+  const own = last?.ok ? resultText(last) : last?.result.error?.code === "over_budget" ? overLimit(last.result.error, input.budget) : null;
   const replacement = problems.includes("invented_offer") ? [NO_OFFERS, ...(own ? [own] : [])].join("\n\n") : own ?? UNCHECKED;
   return { text: replacement, saved: replacement, problems };
 }

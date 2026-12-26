@@ -58,11 +58,14 @@ export async function modelStep(options: {
   messages: ModelMessage[];
   /** Providers with a login or settings problem, or that did not answer in time. Skipped for the rest of the turn; the next turn starts with none. */
   skip: Set<string>;
+  /** Tools that this message does not allow. */
+  without?: readonly string[];
   textOnly: boolean; signal: AbortSignal; onModelCall: (call: ModelCall) => void;
 }) {
   const { db, account: { userId }, candidates, caps, skip, signal } = options;
   if (candidates.length === 0) throw new AgentUnavailable("not_configured");
   const request = outbound(options.account, options);
+  const offered = Object.fromEntries(Object.entries(tools).filter(([name]) => !options.without?.includes(name)));
   let attempts = 0;
   for (const candidate of candidates) {
     for (let retry = 0; retry < 2 && attempts < 3 && !skip.has(candidate.provider); retry++) {
@@ -74,7 +77,7 @@ export async function modelStep(options: {
       const usage = { userId, provider: candidate.provider, model: candidate.modelId };
       try {
         const result = await generateText({
-          model: candidate.model, instructions: request.instructions, messages: request.messages, tools,
+          model: candidate.model, instructions: request.instructions, messages: request.messages, tools: offered,
           toolChoice: options.textOnly ? "none" : "auto", maxOutputTokens: 800, temperature: 0, maxRetries: 0,
           abortSignal: AbortSignal.any([signal, AbortSignal.timeout(STEP_TIMEOUT_MS)]),
         });

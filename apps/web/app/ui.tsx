@@ -3,6 +3,9 @@ import { picture } from "./dishes";
 export const rupees = (amount: number) => `₹${amount.toLocaleString("en-IN")}`;
 export const plain = (text: string) => text.replace(/_/g, " ").toLowerCase();
 
+/** Genie marks important words with **stars**. Everything else stays plain text. */
+export const Bold = ({ text }: { text: string }) => text.split(/\*\*(\S(?:[^*\n]*\S)?)\*\*/).map((part, i) => (i % 2 === 1 ? <strong key={i}>{part}</strong> : part));
+
 export function Logo() {
   return (
     <span className="logo">

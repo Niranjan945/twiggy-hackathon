@@ -6,7 +6,7 @@ Measured on 25 and 26 December 2026.
 
 | Test | Result |
 |---|---|
-| Automatic tests | 464 passed, 4 skipped |
+| Automatic tests | 484 passed, 4 skipped |
 | Live service: login, separate accounts, eight tools, allergies, old previews, approval, cancelling | 19 of 19 passed |
 | Live website with the real AI: sign up, search, preview, yes, track, cancel | Passed once |
 | Three "place order" calls at the same moment | One order, as it should be |
@@ -30,7 +30,8 @@ Tested with the real AI, Amazon Nova 2 Lite. A test "customer" picks the first s
 - **40 of 40 is not an independent score.** The first run was 35 of 40. We then fixed the search for two requests. For three others, which ask for food that the city does not have, we corrected the test.
 - Not every request should end in an order. For some, the right answer is an honest "no" or a question.
 - In the failed talk, the AI repeated an old preview from memory. The yes was refused and nothing was ordered. Code now makes a new preview.
-- With the instructions now online (`2026-12-26.3`), the 8 menu tricks, 3 longer talks and 4 of the 40 requests were repeated, and all passed. **All 40 have not been repeated.**
+- With the instructions of version `2026-12-26.3`, the 8 menu tricks, 3 longer talks and 4 of the 40 requests were repeated, and all passed. **All 40 have not been repeated.**
+- Version `2026-12-26.4` changes only messages that ask to find or see food (TD-62). It was tested with a scripted AI, not yet with the real one.
 - Later checks found mistakes that the table does not count: "gluten-free" claims, and "on its way" for an order that was only placed. Code now corrects both.
 - Results change a little from run to run.
 

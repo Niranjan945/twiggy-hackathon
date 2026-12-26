@@ -12,7 +12,7 @@ import { candidatesFromEnv, type Candidate } from "./models.ts";
 import { readPlainWish } from "./search-without-ai.ts";
 import { operations } from "../operations.ts";
 import { classify, DEFAULT_CAPS, modelStep, type ModelCall, type SpendingCaps } from "./model-step.ts";
-import { instructionsFor, PROMPT_VERSION } from "./turn.ts";
+import { instructionsFor, PROMPT_VERSION, spokenIn } from "./turn.ts";
 
 type Json = Record<string, any>;
 type Reply = string | { tool: string; args: Json | string }[] | Error;
@@ -59,8 +59,8 @@ function start(candidates: Candidate[], caps?: SpendingCaps) {
   return {
     request,
     signIn: async (over = {}) => (await request("POST", "/api/eval/token", undefined, { diet: "veg", allergens: [], city: "Pune", budget: 5_000, ...over })).json().token as string,
-    chat: async (token: string, message: string, conversation_id?: string) => {
-      const res = await request("POST", "/api/chat", token, { message, conversation_id });
+    chat: async (token: string, message: string, conversation_id?: string, spoken?: string) => {
+      const res = await request("POST", "/api/chat", token, { message, conversation_id, spoken });
       expect(res.status).toBe(200);
       const events = res.text.trim().split("\n\n").map((line) => JSON.parse(line.slice(6)) as Json);
       expect(events.at(-1)).toEqual({ type: "done" });
@@ -644,10 +644,127 @@ it("reports a model call that was cut short", async () => {
 it("has a new prompt version whenever the wording that the model reads changes", async () => {
   const account = (await authenticate(db, await createEvaluator(db, { diet: "veg", allergens: ["peanut"], city: "Pune", budgetPaise: 50_000 })))!;
   const seen = [
+    ...(["en-IN", "hi-IN", "te-IN"] as const).map(spokenIn),
     ...[account, { ...account, accountKind: "standard" as const, allergens: [] }, { ...account, defaultBudgetPaise: null }].map(instructionsFor),
     ...Object.entries(operations).map(([name, o]) => [name, o.description, z.toJSONSchema(o.input, { io: "input" })]),
   ];
   const fingerprint = createHash("sha256").update(JSON.stringify(seen)).digest("hex").slice(0, 16);
   // Failed? The instructions or a tool's description or input changed. Give PROMPT_VERSION a new value, then update both here.
-  expect([PROMPT_VERSION, fingerprint]).toEqual(["2026-12-26.6", "4c01ca41006a86e7"]);
+  expect([PROMPT_VERSION, fingerprint]).toEqual(["2026-12-26.8", "cda0f3b230fd9885"]);
+});
+
+/** Says what a preview shows, then places what the server says was approved. */
+const previewing = (then: Script[number][]) => [
+  [{ tool: "search_restaurants", args: { query: "paneer biryani" } }], (found: Json) => [{ tool: "add_to_cart", args: { dish_id: found.restaurants[0].dishes[0].dish_id, quantity: 1 } }],
+  [{ tool: "preview_order", args: {} }], (preview: Json) => `That is ₹${preview.total} to your saved address. To order, say: yes, place the order.`, ...then] as Script;
+
+it("places a spoken order only after the person names it", async () => {
+  const model = actor("main", previewing([place, "Your order is placed."]));
+  const app = start([model.candidate]);
+  const token = await app.signIn();
+  const { id } = await app.chat(token, "order a paneer biryani", undefined, "en-IN");
+  expect(JSON.stringify(model.prompts[0]![0])).toContain("read aloud");
+  const used = model.calls();
+  // The television says yes. Nothing is approved, and no model is asked.
+  for (const heard of ["yes", "Okay, go ahead."]) {
+    const answer = await app.chat(token, heard, id, "en-IN");
+    expect([answer.text, answer.tools]).toEqual(["To order, please say: yes, place the order.", []]);
+  }
+  expect(model.calls()).toBe(used);
+  expect((await app.request("GET", "/api/orders/latest", token)).status).toBe(404);
+  const placed = await app.chat(token, "Yes, place the order.", id, "en-IN");
+  expect(placed.tools).toMatchObject([{ name: "place_order", status: "succeeded" }]);
+});
+
+it("never places an order above ₹2,000 by voice", async () => {
+  const script = previewing([place, "Please press the button."]);
+  script[1] = (found) => [{ tool: "add_to_cart", args: { dish_id: found.restaurants[0].dishes[0].dish_id, quantity: 11 } }];
+  const app = start([actor("main", script).candidate]);
+  const token = await app.signIn();
+  const { id } = await app.chat(token, "order eleven paneer biryani", undefined, "en-IN");
+  for (const heard of ["yes, place the order", "yes, place the order"]) await app.chat(token, heard, id, "en-IN");
+  expect((await app.request("GET", "/api/orders/latest", token)).status).toBe(404);
+});
+
+it("orders in Hindi and Telugu too, with the words that Genie asks for", async () => {
+  for (const [language, stray, yes] of [["hi-IN", "हाँ जी", "हाँ, ऑर्डर कर दो।"], ["te-IN", "అవును", "అవును, ఆర్డర్ చేయండి."]] as const) {
+    const app = start([actor("main", previewing([place, "Done."])).candidate]);
+    const token = await app.signIn();
+    const { id } = await app.chat(token, "paneer biryani", undefined, language);
+    const asked = await app.chat(token, stray, id, language);
+    expect(asked.text).toContain(yes.replace(/[.।]$/, ""));
+    expect((await app.chat(token, yes, id, language)).tools).toMatchObject([{ name: "place_order", status: "succeeded" }]);
+  }
+});
+
+it("counts a yes after the model tried to order too early and left the total out", async () => {
+  for (const [spoken, yes, shown] of [["en-IN", "Yes, place the order.", "The total is ₹"], [undefined, "yes", "Total: ₹"]] as const) {
+    const early = previewing([place, "Done."]);
+    early.splice(3, 1, (preview: Json) => [{ tool: "place_order", args: { confirmation_id: preview.confirmation_id } }], "Your order is ready. Please confirm.");
+    const app = start([actor("main", early).candidate]);
+    const token = await app.signIn();
+    const first = await app.chat(token, "order a paneer biryani", undefined, spoken);
+    expect(first.tools.at(-1)).toMatchObject({ name: "place_order", status: "failed" });
+    expect(first.text).toContain(shown);
+    expect((await app.chat(token, yes, first.id, spoken)).tools).toMatchObject([{ name: "place_order", status: "succeeded" }]);
+  }
+});
+
+it("never orders by voice from old, changed, other or missing previews", async () => {
+  const ready = async (after: Script) => {
+    const app = start([actor("main", previewing(after as Script[number][])).candidate]);
+    const token = await app.signIn();
+    const first = await app.chat(token, "paneer biryani", undefined, "en-IN");
+    const { confirmation_id, items } = first.tools.at(-1)!.result;
+    const orders = async () => (await app.request("GET", "/api/orders/latest", token)).status;
+    return { app, token, id: first.id, confirmation: confirmation_id as string, dish: items[0].dish_id as string, orders, yes: () => app.chat(token, "Yes, place the order.", first.id, "en-IN") };
+  };
+  const tries = (id: () => string): Script => [() => [{ tool: "place_order", args: { confirmation_id: id() } }], "I could not place it."];
+
+  // Ten minutes passed.
+  let old = "";
+  const late = await ready(tries(() => old));
+  old = late.confirmation;
+  await db.execute(`update confirmation set expires_at = clock_timestamp() where id = '${old}'`);
+  await late.yes();
+  expect(await late.orders()).toBe(404);
+
+  // The cart was changed by hand after Genie read out the total.
+  let stale = "";
+  const changed = await ready(tries(() => stale));
+  stale = changed.confirmation;
+  expect((await changed.app.request("POST", "/api/cart/items", changed.token, { dish_id: changed.dish, quantity: 3, mode: "set" })).status).toBe(200);
+  await changed.yes();
+  expect(await changed.orders()).toBe(404);
+
+  // Nothing was ever previewed, and the model invents an ID.
+  const empty = start([actor("main", tries(randomUUID)).candidate]);
+  const token = await empty.signIn();
+  expect((await empty.chat(token, "Yes, place the order.", undefined, "en-IN")).tools).toMatchObject([{ status: "failed" }]);
+  expect((await empty.request("GET", "/api/orders/latest", token)).status).toBe(404);
+
+  // Said by someone who does not agree, or who wants something else first.
+  for (const heard of ["No, don't place the order", "Yes, place the order tomorrow", "Yes but make it two", "place the order", "Did she say yes, place the order?", "नहीं, ऑर्डर मत करो", "ఆర్డర్ వద్దు"]) {
+    let id = "";
+    const no = await ready(tries(() => id));
+    id = no.confirmation;
+    await no.app.chat(no.token, heard, no.id, "en-IN");
+    expect([heard, await no.orders()]).toEqual([heard, 404]);
+  }
+});
+
+it("orders once when a spoken yes is heard twice", async () => {
+  const app = start([actor("main", previewing([place, "Your order is placed.", place, "It is already placed."])).candidate]);
+  const token = await app.signIn();
+  const { id } = await app.chat(token, "paneer biryani", undefined, "en-IN");
+  await app.chat(token, "yes, place the order", id, "en-IN");
+  const order = (await app.request("GET", "/api/orders/latest", token)).json().order_id;
+  await app.chat(token, "yes, place the order", id, "en-IN");
+  expect((await app.request("GET", "/api/orders/latest", token)).json().order_id).toBe(order);
+});
+
+it("takes only the three languages, and no other claim about how someone spoke", async () => {
+  const app = start([actor("main", ["Hello"]).candidate]);
+  const token = await app.signIn();
+  for (const spoken of ["fr-FR", "", true, { approved: true }]) expect((await app.request("POST", "/api/chat", token, { message: "hi", spoken })).status).toBe(400);
 });

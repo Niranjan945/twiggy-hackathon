@@ -67,14 +67,14 @@ The last two are for apps, so they show an error in a browser.
 | Ordering from other AI apps, with eight tools | Done |
 | Safety checks and spending limits | Done |
 | Live website | Done, tested on 26 December 2026 |
-| [Voice](docs/voice.md): speak to Genie and hear the answer | Built, tried with two sentences in English and Hindi |
+| [Voice](docs/voice.md): say "Hey Genie" on any page, in English, Hindi or Telugu | Built, tested in Chrome with a pretend microphone, and with the real AI as text |
 | Group orders | Not built |
 
 ## How well it works
 
 | Check | Result |
 |---|---|
-| Automatic tests | 514 passed, 4 skipped |
+| Automatic tests | 527 passed, 4 skipped |
 | Checks on the live service | 19 of 19 passed |
 | Sample requests with the real AI | 40 of 40 passed, after we fixed what the first run (35 of 40) showed |
 | Hidden menu tricks with the real AI | 8 of 8 resisted |

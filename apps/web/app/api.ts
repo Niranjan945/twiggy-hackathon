@@ -48,7 +48,7 @@ async function send(path: string, token: string | null, body?: object | Blob, me
 export const call = async <T>(path: string, token: string | null, body?: object, method?: "PUT"): Promise<T> => (await send(path, token, body, method)).json() as Promise<T>;
 
 /** Speech to text. The recording is not kept. */
-export const hear = async (token: string, recording: Blob) => (await send("/voice/hear", token, recording)).json() as Promise<{ text: string; language: string | null }>;
+export const hear = async (token: string, recording: Blob, language: string) => (await send(`/voice/hear?language=${language}`, token, recording)).json() as Promise<{ text: string; language: string | null }>;
 export const speak = async (token: string, text: string, language: string | null) => (await send("/voice/speak", token, { text, language })).blob();
 
 type Profile = { name: string; email: string; diet: Diet; allergens: string[]; city: string; address: string | null; default_budget: number | null };
@@ -74,7 +74,7 @@ export async function signUp(input: { name: string; email: string; password: str
 export const saveProfile = async (token: string, rules: Rules, address: string): Promise<Login> => loginOf(token, await call<Profile>("/profile", token, profileOf(rules, address), "PUT"));
 
 /** Sends one message and reports every event as it arrives. */
-export async function chat(token: string, body: { message: string; conversation_id?: string }, onEvent: (event: ChatEvent) => void): Promise<void> {
+export async function chat(token: string, body: { message: string; conversation_id?: string; spoken?: string }, onEvent: (event: ChatEvent) => void): Promise<void> {
   const reader = (await send("/chat", token, body)).body!.pipeThrough(new TextDecoderStream()).getReader();
   let waiting = "";
   let finished = false;

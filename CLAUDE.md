@@ -4,7 +4,7 @@ AI food-ordering agent for the India AI Open competition (public rules page, rea
 
 ## Current phase
 
-The ordering API, `/mcp`, evaluations, chat agent (tested with real Nova 2 Lite) and web page are on `main`; the API and website run on two Vercel projects, and every merge into `main` deploys them (TD-61). Neon is migrated, imported and has its restricted login: do not repeat those steps. Any change to Neon needs the team's approval each time. The team approved local development of the ordering features on 23 Dec 2026. Deploying, merging and paid services still need approval. Voice is an optional bonus (TD-60): it is built, and appears only where `SARVAM_API_KEY` is set (`docs/voice.md`). It only fills the message box and never sends or approves anything (TD-64).
+The ordering API, `/mcp`, evaluations, chat agent (tested with real Nova 2 Lite) and web page are on `main`; the API and website run on two Vercel projects, and every merge into `main` deploys them (TD-61). Neon is migrated, imported and has its restricted login: do not repeat those steps. Any change to Neon needs the team's approval each time. The team approved local development of the ordering features on 23 Dec 2026. Deploying, merging and paid services still need approval. Voice is an optional bonus (TD-60): it is built, and appears only where `SARVAM_API_KEY` is set (`docs/voice.md`). A floating Genie on every page sends what it hears to the same chat. It stays silent until called, and a spoken order needs "yes, place the order"; above ₹2,000 only the button works (TD-65).
 
 ## Never change (competition contract)
 

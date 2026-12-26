@@ -14,7 +14,7 @@ export function Setup({ current, last, warning, message, wish, onReady, onBack, 
   current: Login | null; last: Rules | null; warning?: string; message?: string; wish: string | null; onReady: (login: Login) => void; onBack?: () => void; onLeave: () => void;
 }) {
   const person = current?.person;
-  const [chosen, setWay] = useState<Way>("signup");
+  const [chosen, setWay] = useState<Way>(() => (message || session.get("aloud") ? "login" : "signup"));
   const way: Way | "profile" = person ? "profile" : current ? "test" : chosen;
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");

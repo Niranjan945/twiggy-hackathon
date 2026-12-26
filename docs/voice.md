@@ -1,49 +1,82 @@
 # Voice
 
-**Built.** One English and one Hindi sentence, spoken by a computer voice, came back from the real service with every word right (26 December 2026). Voice is an optional bonus (TD-60).
+A floating Genie is on every page. It is silent until you call it, like Alexa. Voice is an optional bonus (TD-60).
 
 ## How it feels
 
-1. You press the microphone, say "paneer biryani under 300 rupees" and press again. It stops by itself after 25 seconds.
-2. Your words appear in the message box. You can correct them, and nothing is sent until you press **Send**.
-3. Genie answers as usual, and reads the answer aloud. You can stop that.
-4. A recording never approves an order. A spoken "yes" is only text in the box until you send it (TD-64).
+1. Tap Genie once and choose whether it may wait for "Hey Genie". After that, call it whenever the page is open.
+2. It greets you by name: "Hi Asha! What would you like to eat?"
+3. Speak. It hears when you stop, does what you asked, shows it on the page, tells you, and listens again.
+4. Say "thank you" or "stop", or say nothing for 7 seconds, and it goes quiet.
+
+| You say | What happens |
+|---|---|
+| "Something spicy under 200" | The dishes appear, and Genie names a few |
+| "Pick for me" | It adds the best rated dish that fits your rules, and shows the bill |
+| "Repeat my last order" | The dishes of your latest order go into the cart, and the bill appears |
+| "Yes, place the order" | The order is placed |
+| "Speak in Telugu" | It changes the language. English, Hindi and Telugu are also under **Settings** |
+
+Not logged in, or the session has ended? Genie says so, opens the login page, and carries on with your request afterwards.
+
+## What keeps an order safe
+
+- A spoken "yes" is not enough, because a microphone also hears the television. The words must name the order: "yes, place the order" (TD-65).
+- Above ₹2,000 you must press the button on the screen.
+- Everything else is the normal chat: the same rules, cart, budget and single-use confirmation.
 
 ## How it works
 
 ```text
-microphone → our server → Sarvam (speech to text) → message box → Send → the same Genie chat → Sarvam (text to speech) → speaker
+"Hey Genie" (the browser listens) → recording → our server → Sarvam (speech to text) → the same Genie chat → Sarvam (text to speech) → speaker
 ```
-
-There is no second ordering system. The same rules, cart and approval apply.
 
 | File | Purpose |
 |---|---|
-| `apps/api/src/voice/sarvam.ts` | Calls Sarvam. The key stays on the server |
-| `apps/api/src/voice/route.ts` | Checks the login, the recording's size, 12 uses a minute and the spending cap |
-| `apps/web/app/order/voice.ts` | Records and plays |
+| `apps/web/app/voice/VoiceAgent.tsx` | The floating Genie and the conversation |
+| `apps/web/app/voice/ears.ts` | Waits for the name, and records until you stop talking |
+| `apps/web/app/voice/words.ts`, `phrases.ts` | Understands "Genie", goodbyes and language changes; the greetings |
+| `apps/web/app/voice/bridge.ts` | Joins Genie to the order page |
+| `apps/api/src/voice/` | Calls Sarvam. Checks the login, the size, 30 uses a minute and the spending cap |
+| `apps/api/src/agent/typed-approval.ts` | Decides which spoken words approve an order |
 
 ## Privacy
 
-- Sarvam receives the recording, and the text to read aloud without the saved address, email or phone numbers.
-- We do not store or log a recording or its text. Sent messages are kept, like typed ones.
+- While it waits for its name, the browser listens, and may send the sound to its maker, such as Google. So this is off until you switch it on. It pauses when the page is hidden.
+- After that, Sarvam receives the recording, and the text to read aloud without the saved address, email or phone numbers.
+- We do not store or log a recording. The words you say to Genie are kept in the chat, like typed ones.
+
+## Limits
+
+- "Hey Genie" needs a browser with speech recognition, such as Chrome. Elsewhere, tap Genie.
+- It works only while the website is open.
+- Before a login, your sentence is written down by the browser, and Genie answers with the browser's own voice. If it has none for your language, you only see the words.
 
 ## Switching it on
 
-Set `SARVAM_API_KEY` on the API and deploy it. Without the key, the website shows no microphone and typing works as before.
+Set `SARVAM_API_KEY` on the API and deploy it. Without the key, the website shows no floating Genie, and typing works as before.
 
 ## Facts about Sarvam
 
 From its documentation, read on 26 December 2026. Prices are without tax.
 
-- Speech to text: `saaras:v4`, at most 30 seconds per recording, ₹0.49 a minute. It finds the language itself.
+- Speech to text: `saaras:v4`, at most 30 seconds per recording, ₹0.49 a minute.
 - Text to speech: `bulbul:v4-flash`, ₹2.00 per 1,000 characters. We read at most 400.
-- It speaks eleven languages, with Indian English, Hindi and Telugu among them.
 - Error 402 means that the credit is used up. Genie says so, and typing still works.
 
 Sources: [speech to text](https://docs.sarvam.ai/api-reference-docs/speech-to-text/transcribe), [text to speech](https://docs.sarvam.ai/api-reference-docs/text-to-speech/convert), [prices](https://docs.sarvam.ai/api/getting-started/pricing).
 
-## Still to test
+## Tested
 
-- Real recordings: at least 8 of 10 understood in Hindi and in Telugu, and 7 of 10 with mixed languages.
-- Phones, and browsers other than Chrome.
+A whole conversation in Chrome, with a pretend microphone, AI and speech service: login, "pick for me", ordering, "repeat my last order", Hindi, goodbye, and carrying on after an ended session. The real speech service understood one English and one Hindi sentence from a computer voice.
+
+26 failing cases in Chrome, all with stand-ins:
+
+- **Microphone:** refused, missing, silence, steady noise, or a browser without speech recognition.
+- **Services:** speech credit used up, no internet, an answer cut off, or voice switched off.
+- **Login:** the session ends before or during a talk. Genie asks for a login, then carries on.
+- **Control:** other people talking, five quick taps, and stop while it speaks or thinks.
+
+On the server, a spoken yes orders nothing when the bill is older than ten minutes, the cart has changed, nothing was shown, or the words say anything else, such as "yes, but make it two". Heard twice, it orders once.
+
+Still to test: real people, the real "Hey Genie", phones, and browsers other than Chrome.

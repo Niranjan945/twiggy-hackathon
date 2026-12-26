@@ -96,13 +96,14 @@ Limit: it reads English. In other languages the AI decides, and an order still n
 
 **TD-10, TD-27, TD-60: Voice is a bonus and comes after text.** It uses Sarvam AI; see [voice.md](voice.md).
 
-**TD-64: Voice only fills the message box.** The person reads the words and presses Send. So a voice in the background can never say "yes" to an order.
+**TD-65: A spoken order must name the order.** "Yes, place the order" works, in English, Hindi and Telugu. "Yes" alone does not, because the television may say it. Above ₹2,000 the person presses the button.
 
 ## Replaced
 
 | Old | Replaced by |
 |---|---|
 | TD-01, TD-41: voice is required | TD-60 |
+| TD-64: voice only fills the message box | TD-65, because Genie now holds a conversation |
 | TD-06: AWS login without stored keys | Not used: an AWS key is stored as a secret in Vercel |
 | TD-09: Amazon's voice model | TD-10, because it has no Telugu |
 | TD-11: larger failover design | TD-19 |

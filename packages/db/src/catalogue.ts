@@ -39,7 +39,8 @@ const ALSO: Record<string, string> = { sweet: "dessert", chaat: "street" };
 const words = (text: string) => text.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean).map((w) => (w.length > 3 ? w.replace(/s$/, "") : w));
 
 /** Words that name no dish, cuisine or restaurant. Diet, spice and price have their own rules, so searching for them would find nothing. */
-const FILLER = new Set(words("a an the some something for with and of or me i want order get food dish meal lunch dinner breakfast snack nice good spicy mild light vegetarian jain please"));
+const FILLER = new Set(words("a an the some something for with and of or me i want order get food dish meal lunch dinner breakfast snack nice good spicy mild light vegetarian jain please "
+  + "any anything everything whatever item dishes best top cheap cheapest popular tasty delicious eat hungry choice"));
 
 /** The words of a request that can be searched for. */
 export const searchWords = (text: string) => words(text).filter((word) => !FILLER.has(word));

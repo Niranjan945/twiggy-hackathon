@@ -230,6 +230,7 @@ These are for apps, so a browser shows an error there.
 | [Project explanation (PDF)](docs/Twiggy_Genie_Explanation.pdf) | The whole project, phase by phase |
 | [Developer guide](docs/developer-guide.md) | How to run it, connect an AI app and put it online |
 | [Architecture](ARCHITECTURE.md) | How the parts fit together |
+| [Code guide](docs/code-guide.md) | What every file does, what broke, and where AI helped |
 | [Decisions](docs/decisions.md) | Why it works this way |
 | [Test results](docs/test-results.md) | Quality, speed, storage and cost |
 | [Voice](docs/voice.md) | How speaking to Genie works |

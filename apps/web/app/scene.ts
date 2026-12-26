@@ -1,6 +1,6 @@
 /**
  * Draws the scroll story on one canvas. The food is real 3D, rendered once in Blender from many camera angles
- * (`scripts/story.py`), so scrolling turns the camera and a small phone can still keep up.
+ * (`scripts/biryani.py`), so scrolling turns the camera and a small phone can still keep up.
  */
 export type Stage = { stop: () => void; end: () => void };
 

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { Menu, SearchResult } from "../api";
+import { Bold } from "../ui";
 
 export type Entry = { from: "you" | "genie" | "problem"; text: string } | { from: "tool"; id: string; name: string; status: "running" | "succeeded" | "failed"; reason?: string; results?: SearchResult; menu?: Menu };
 
@@ -22,7 +23,7 @@ export function Chat({ entries, thinking, blocked, onSay, onShow, onMenu }: { en
           <ul>{IDEAS.map((idea) => <li key={idea}><button disabled={blocked} onClick={() => onSay(idea)}>{idea}</button></li>)}</ul>
         </div>}
         {entries.map((entry, i) => entry.from === "tool" ? <Step key={i} entry={entry} onShow={onShow} onMenu={onMenu} />
-          : <p key={i} className={`bubble ${entry.from === "genie" ? "" : entry.from}`}><span className="hidden">{entry.from === "you" ? "You: " : "Genie: "}</span>{entry.text}</p>)}
+          : <p key={i} className={`bubble ${entry.from === "genie" ? "" : entry.from}`}><span className="hidden">{entry.from === "you" ? "You: " : "Genie: "}</span>{entry.from === "genie" ? <Bold text={entry.text} /> : entry.text}</p>)}
         {thinking && <p className="thinking"><i /><i /><i /><span className="hidden">Genie is working</span></p>}
       </div>
       <form className="composer" onSubmit={(e) => { e.preventDefault(); if (!text.trim() || blocked) return; onSay(text.trim()); setText(""); }}>

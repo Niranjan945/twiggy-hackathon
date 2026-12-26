@@ -25,6 +25,18 @@ People who prefer buttons can do all of this without chatting.
 
 ![Choosing food and following an order](docs/images/ordering.jpg)
 
+## Try it with a demo account
+
+Open the [order page](https://twiggy-genie-web-chi.vercel.app/order), choose **Log in** and use one of these. The password is the same for all three: `TwiggyDemo2026`
+
+| Email | Diet | Allergy | City | Budget |
+|---|---|---|---|---|
+| `asha.demo@example.com` | Vegetarian | Peanut | Bengaluru | ₹500 |
+| `ravi.demo@example.com` | Everything | None | Hyderabad | No limit |
+| `meera.demo@example.com` | Jain | Dairy | Mumbai | ₹400 |
+
+Everyone shares these accounts, so you may see someone else's cart or orders. Please do not enter personal details. For a private try, choose **Try without an account**.
+
 ## What makes it special
 
 - **It never orders on its own.** Every order needs your yes, and above ₹2,000 it asks twice.
@@ -61,7 +73,7 @@ The last two are for apps, so they show an error in a browser.
 
 | Check | Result |
 |---|---|
-| Automatic tests | 464 passed, 4 skipped |
+| Automatic tests | 484 passed, 4 skipped |
 | Checks on the live service | 19 of 19 passed |
 | Sample requests with the real AI | 40 of 40 passed, after we fixed what the first run (35 of 40) showed |
 | Hidden menu tricks with the real AI | 8 of 8 resisted |
@@ -74,7 +86,6 @@ Details and what the numbers do not prove: [test results](docs/test-results.md).
 
 - **An empty allergy list is not a promise.** 875 dishes list no allergens. That means "nothing listed", not "safe".
 - **Save your allergies.** Genie asks you to. The buttons and other AI apps check only what is saved.
-- **Genie can be too eager.** Once it put a dish in the cart when it was only asked to find it. It still could not order without a yes.
 - Genie understands allergy words best in English.
 - There is no password reset yet, and email addresses are not checked.
 - The AI runs on Amazon's cloud, which may process a message outside India.

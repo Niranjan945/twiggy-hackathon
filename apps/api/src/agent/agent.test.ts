@@ -98,6 +98,21 @@ it("searches, fills the cart and previews, and orders only after the user's own 
   expect((await listExecutions(db, first.id)).map((e) => [e.toolName, e.status])).toEqual([["add_to_cart", "succeeded"], ["preview_order", "succeeded"], ["place_order", "failed"]]);
 });
 
+it("puts nothing in the cart when the person only asks to find food", async () => {
+  const add = (found: Json): Reply => [{ tool: "add_to_cart", args: { dish_id: found.restaurants[0].dishes[0].dish_id } }];
+  const model = actor("main", [[{ tool: "search_restaurants", args: { query: "paneer biryani" } }], add, "I found Paneer Biryani for ₹200. Shall I add it?"]);
+  const app = start([model.candidate]);
+  const token = await app.signIn();
+  const { tools } = await app.chat(token, "find a paneer biryani");
+  expect(tools.filter((t) => t.status === "succeeded").map((t) => t.name)).toEqual(["search_restaurants"]);
+  expect((await app.request("GET", "/api/cart", token)).json().items).toEqual([]);
+  // Asked to add it, the same steps work.
+  const willing = actor("main", [[{ tool: "search_restaurants", args: { query: "paneer biryani" } }], add, "Added Paneer Biryani."]);
+  const second = start([willing.candidate]);
+  await second.chat(token, "find a paneer biryani and add it");
+  expect((await second.request("GET", "/api/cart", token)).json().items).toHaveLength(1);
+});
+
 it("gives the model the saved profile and the history, but no restaurant descriptions", async () => {
   const model = actor("main", [[{ tool: "get_menu", args: { restaurant_id: "R001" } }], "Hello", "Again"]);
   const app = start([model.candidate]);
@@ -634,5 +649,5 @@ it("has a new prompt version whenever the wording that the model reads changes",
   ];
   const fingerprint = createHash("sha256").update(JSON.stringify(seen)).digest("hex").slice(0, 16);
   // Failed? The instructions or a tool's description or input changed. Give PROMPT_VERSION a new value, then update both here.
-  expect([PROMPT_VERSION, fingerprint]).toEqual(["2026-12-26.3", "26e6094177a636c5"]);
+  expect([PROMPT_VERSION, fingerprint]).toEqual(["2026-12-26.4", "26e6094177a636c5"]);
 });

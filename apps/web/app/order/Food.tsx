@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Cart, Dish, Menu, SearchResult } from "../api";
 import { COVER } from "../dishes";
-import { Food, plain, rupees, Spice, VegMark } from "../ui";
+import { Bold, Food, plain, rupees, Spice, VegMark } from "../ui";
 
 export type Filters = { query: string; cuisine: string; spice: "" | "mild" | "hot"; sort: "best" | "price" | "fastest" };
 export const NO_FILTERS: Filters = { query: "", cuisine: "", spice: "", sort: "best" };
@@ -36,7 +36,7 @@ export function FoodPanel({ view, filters, cuisines, loading, cart, busy, said, 
   const chosen = <K extends keyof Filters>(key: K, value: Filters[K]) => onFilter({ ...filters, [key]: value });
   return (
     <section className="kitchen" ref={top} aria-label="Food" aria-busy={loading}>
-      {said && view?.kind === "results" && view.by === "genie" && <p className="said"><strong>Genie</strong> {said}</p>}
+      {said && view?.kind === "results" && view.by === "genie" && <p className="said"><strong>Genie</strong> <Bold text={said} /></p>}
       <form className="search" role="search" onSubmit={(e) => { e.preventDefault(); onFilter({ ...filters, query: query.trim(), cuisine: "" }); }}>
         <input type="search" aria-label="Search dishes and restaurants" placeholder="Search a dish or restaurant" value={query} maxLength={100} onChange={(e) => setQuery(e.target.value)} />
         <button>Search</button>

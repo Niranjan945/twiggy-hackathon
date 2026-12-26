@@ -36,6 +36,10 @@ Limit: the website's own buttons and other AI apps do not know what was said in 
 
 ## The AI
 
+**TD-62: "Find" never fills the cart.** When a message only asks to see food, the AI does not get the tools that change the cart or make a preview.
+*Example: "find paneer biryani" shows dishes. "Find paneer biryani and add it" also fills the cart.*
+Limit: it reads English. In other languages the AI decides, and an order still needs a yes.
+
 **TD-07, TD-08, TD-19: One main AI and one spare.** Amazon Nova 2 Lite answers. Groq `gpt-oss-120b` is built as a spare for single steps but is switched off in this release, because its free plan is too small. A failed step is retried at most once.
 
 **TD-13: Our code runs the loop.** The AI proposes one step, code checks and runs it, then the AI continues. At most 8 steps per message.

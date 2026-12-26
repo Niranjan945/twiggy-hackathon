@@ -9,7 +9,7 @@ const RETRY_WAIT_CAP_MS = 2_000;
 
 /** TD-39, in millionths of a US dollar. */
 export type SpendingCaps = { total: number; today: number; userToday: number };
-export const DEFAULT_CAPS: SpendingCaps = { total: 80_000_000, today: 2_500_000, userToday: 250_000 };
+export const DEFAULT_CAPS: SpendingCaps = { total: 80_000_000, today: 2_500_000, userToday: 1_000_000 };
 
 export type ErrorClass = "rate_limited" | "unavailable" | "timeout" | "auth" | "invalid_config" | "too_large" | "bad_tool_call" | "unknown";
 

@@ -216,6 +216,8 @@ function Shop({ token, rules, person, onEnd, onEdit }: Login & { onEnd: () => vo
     if (news) { setEntries((all) => [...all, { from: "genie", text: news }]); setNotice({ text: news, bad: false }); }
   }, [order]);
 
+  /** Genie kept a dish of another restaurant for a second order. */
+  const more = useRef(false);
   function onEvent(event: ChatEvent) {
     if (event.type === "conversation") conversation.current = event.conversation_id;
     if (event.type === "text") add({ from: "genie", text: event.text });
@@ -227,7 +229,9 @@ function Shop({ token, rules, person, onEnd, onEdit }: Login & { onEnd: () => vo
     const menu = status === "succeeded" && event.name === "get_menu" ? result as Menu : undefined;
     const refusal = result?.error as { code?: string; message?: string } | undefined;
     // The server's message is written for the model. This one is for the person.
-    const reason = refusal?.code?.endsWith("not_approved") ? "only you can approve it. Say yes, or use the yes button on your order." : refusal?.message;
+    const reason = refusal?.code?.endsWith("not_approved") ? "only you can approve it. Say yes, or use the yes button on your order." : refusal?.code === "different_restaurant" ? "it is from another restaurant, so it needs its own order." : refusal?.message;
+    if (refusal?.code === "different_restaurant") more.current = true;
+    if (event.name === "place_order" && status === "succeeded") more.current = false;
     setEntries((all) => {
       const at = all.findLastIndex((e) => e.from === "tool" && e.id === event.id && e.status === "running");
       return all.map((e, i) => (i === at && e.from === "tool" ? { ...e, status, results: found, menu, reason } : e));
@@ -236,7 +240,7 @@ function Shop({ token, rules, person, onEnd, onEdit }: Login & { onEnd: () => vo
     if (found) { setFilters(NO_FILTERS); show({ kind: "results", by: "genie", results: found }); setDrawer(null); }
     if (menu) { show({ kind: "menu", menu }); setDrawer(null); }
     if (event.name === "add_to_cart") { setCart(result as Cart); setPreview(null); }
-    if (event.name === "view_cart") { setCart(result as Cart); setDrawer("order"); }
+    if (event.name === "view_cart") { setCart(result as Cart); setPreview(null); setDrawer("order"); }
     if (event.name === "preview_order") setPreview(result as Preview);
     if (event.name === "place_order") { setPreview(null); void refreshOrder(); setDrawer("order"); }
     if (event.name === "track_order" || event.name === "cancel_order") setOrder(result as Order);
@@ -264,17 +268,22 @@ function Shop({ token, rules, person, onEnd, onEdit }: Login & { onEnd: () => vo
     router.push(`/group/${code}`);
   });
   const review = () => run(async () => setPreview(await call<Preview>("/orders/preview", token, {})));
-  const approve = (highValue: boolean) => run(async () => {
+  const approve = async (highValue: boolean) => {
+    let placed = false;
+    await run(async () => {
     try {
       setOrder(await placeOrder(token, preview!, highValue));
       setPreview(null);
       setNotice({ text: "Order placed", bad: false });
+      placed = true;
     } catch (error) {
       // Keep the receipt after a lost answer, so that trying again uses the same confirmation.
       if (error instanceof RequestError && error.status < 500) setPreview(null);
       throw error;
     } finally { await refreshCart(); }
-  });
+    });
+    if (placed && more.current) { more.current = false; void say("Next order, please"); }
+  };
   const cancel = () => setQuestion({
     title: "Cancel this order?", text: `${order!.restaurant} will stop, and this can’t be undone.`, yes: "Yes, cancel it", no: "Keep my order",
     act: () => { void run(async () => { try { setOrder(await call<Order>(`/orders/${order!.order_id}/cancel`, token, {})); } catch (error) { await refreshOrder(); throw error; } }); },

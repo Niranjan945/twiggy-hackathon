@@ -63,9 +63,6 @@ it("orders food without contact details or internal IDs in any request to the pr
     () => ({ tool: "add_to_cart", args: { dish_id: "D0001", quantity: 2, mode: "set" } }),
     () => ({ tool: "preview_order", args: {} }),
     `Two Paneer Biryani from Spice Garden, total ₹400, to ${SAVED_ADDRESS}. Shall I place the order?`,
-    // The ID comes from the instructions, as in the real flow.
-    () => ({ tool: "place_order", args: { confirmation_id: /confirmation_id ([0-9a-f-]{36})/.exec(JSON.parse(model.bodies.at(-1)!).system[0].text)![1] } }),
-    "Your order is placed.",
     () => ({ tool: "track_order", args: {} }),
     `It goes to ${SAVED_ADDRESS}.`,
   ]);
@@ -82,7 +79,8 @@ it("orders food without contact details or internal IDs in any request to the pr
   const [order] = (await db.select().from(schema.order)).filter((o) => o.userId === account.userId);
   expect(order).toMatchObject({ payablePaise: 40_000, deliveryAddress: `${ADDRESS}, Pune` });
 
-  expect(model.bodies).toHaveLength(10);
+  // The server places the order itself, so the yes needs no request.
+  expect(model.bodies).toHaveLength(8);
   const sent = model.bodies.join("\n");
   const cart = (await db.select().from(schema.cart)).filter((c) => c.userId === account.userId).map((c) => c.id);
   expect(cart.length).toBeGreaterThan(0);

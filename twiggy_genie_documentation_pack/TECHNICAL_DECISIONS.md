@@ -2,6 +2,16 @@
 
 Each entry: decision, status, reason, consequences. Status is one of **Accepted**, **Proposed (needs PoC)** or **Superseded**. Newest first.
 
+## TD-61 — Both parts run on Vercel
+**Status:** Accepted by the team. **Date:** 26 Dec 2026. Replaces TD-37.
+Railway refused the account without a paid plan, and Render's free services sleep. The API is bundled with esbuild into one Vercel function (`apps/api/scripts/build-vercel.ts`, Build Output API) in Singapore, beside Neon. `src/vercel.ts` hands each request to the same Fastify app that `src/server.ts` starts, so nothing else differs. Carts, approvals, orders and conversations are in the database; only the rate limits are in memory, for each instance. Vercel's free plan is for personal, non-commercial use.
+
+An answer that says an order is further along than it is ("on its way" when it was only placed) is replaced with the server's facts (`claimsProgress` in `agent/answer.ts`): 7 of 61 real Nova answers did so.
+
+## TD-60 — Voice is a bonus and is not in this release
+**Status:** Accepted by the team. **Date:** 26 Dec 2026. Replaces TD-41 and TD-01.
+The official brief lists voice among the optional bonuses, after the mandatory parts. Nothing reads the Sarvam settings, so no voice feature is offered or claimed.
+
 ## TD-59 — An allergen must be saved before Genie looks for food without it
 **Status:** Proposed (built locally, waiting for review). **Date:** 26 Dec 2026.
 - "Gluten-free", "without dairy", "no peanuts", "allergic to soy" and similar words are read by code (`packages/core/src/policy/exclusions.ts`) for all seven allergens, not searched for as dish names.
@@ -126,7 +136,7 @@ The brief says: `place_order` requires the confirmation ID from `preview_order` 
 No tool can save an approval, so our chat agent cannot either.
 
 ## TD-41 — Voice is required, and built last
-**Status:** Accepted by the team. **Date:** 23 Dec 2026.
+**Status:** Superseded by TD-60. **Date:** 23 Dec 2026.
 The 23 December brief lists voice as mandatory; TD-27 made it optional. Decided: push-to-talk voice is required for submission, but the order in TD-27 stays. It starts only when text ordering works in the deployed app, and no later than midday on 26 December.
 
 ## TD-40 — `/mcp` keeps no session
@@ -142,7 +152,7 @@ $2.50 a day and $80 in total, across all users. $5 a day until 31 January would 
 A search takes 0.45 ms in PostgreSQL and the catalogue is 0.6 MB. Rules for a later cache are in `11_ARCHITECTURE_REVIEW.md` §4. Carts, confirmations, orders, tokens and preferences are never cached.
 
 ## TD-37 — Host the API on Vercel, beside the web app
-**Status:** Proposed (needs approval and a deployment test). **Date:** 23 Dec 2026.
+**Status:** Superseded by TD-61. **Date:** 23 Dec 2026.
 Railway's trial would end before 31 January, and its Free plan sleeps and may answer `502` when woken. Vercel supports Fastify and one chosen region on Hobby. Test first: the pnpm workspace builds, `/mcp` streams, the pool behaves (`attachDatabasePool`), and the plan's terms allow it. Fallback: Railway Free in Singapore, or Hobby at $5 a month if the team can pay.
 
 ## TD-36 — Restricted login and time limits on the database role

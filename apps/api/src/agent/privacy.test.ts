@@ -67,7 +67,7 @@ it("orders food without contact details or internal IDs in any request to the pr
     () => ({ tool: "place_order", args: { confirmation_id: /confirmation_id ([0-9a-f-]{36})/.exec(JSON.parse(model.bodies.at(-1)!).system[0].text)![1] } }),
     "Your order is placed.",
     () => ({ tool: "track_order", args: {} }),
-    `It is on its way to ${SAVED_ADDRESS}.`,
+    `It goes to ${SAVED_ADDRESS}.`,
   ]);
   const typed = "Paneer biryani to flat 7b, 12 lake road kothrud please. Call 98765 43210 or +91-9123456789, or write to ashalata@example.com";
   const first = await turn(account, model, typed);
@@ -77,7 +77,7 @@ it("orders food without contact details or internal IDs in any request to the pr
 
   // The person sees the real address, the order goes there, and it was placed only after the yes.
   expect(second.text).toContain(`to ${ADDRESS}, Pune. Shall I`);
-  expect(fourth.text).toBe(`It is on its way to ${ADDRESS}, Pune.`);
+  expect(fourth.text).toBe(`It goes to ${ADDRESS}, Pune.`);
   expect(third.tools).toMatchObject([{ name: "place_order", status: "succeeded", result: { total: 400, delivery_address: `${ADDRESS}, Pune` } }]);
   const [order] = (await db.select().from(schema.order)).filter((o) => o.userId === account.userId);
   expect(order).toMatchObject({ payablePaise: 40_000, deliveryAddress: `${ADDRESS}, Pune` });

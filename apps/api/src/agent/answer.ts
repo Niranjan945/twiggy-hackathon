@@ -1,3 +1,4 @@
+import { ORDER_STATUSES } from "@twiggy/core/orders";
 import type { ModelMessage } from "ai";
 import { saidUnlisted, sayListed } from "./wording.ts";
 
@@ -8,7 +9,7 @@ import { saidUnlisted, sayListed } from "./wording.ts";
  * wrong claim in other words can still pass. Carts and orders never depend on any of this.
  */
 type Json = Record<string, any>;
-export type Problem = "unknown_dish" | "wrong_price" | "invented_offer" | "wrong_availability" | "wrong_total" | "wrong_allergen" | "not_complete" | "asked_for_order_id" | "cut_short";
+export type Problem = "unknown_dish" | "wrong_price" | "invented_offer" | "wrong_availability" | "wrong_total" | "wrong_allergen" | "wrong_status" | "not_complete" | "asked_for_order_id" | "cut_short";
 export type ToolOutcome = { name: string; ok: boolean; result: Json };
 
 /** More dishes than this in one answer is a menu, and menus come from the server. The instructions name the same number. */
@@ -209,6 +210,25 @@ export function findProblems(answer: string, facts: Facts, readDishes: ReadDishe
   return [...problems];
 }
 
+/** What an answer may say only from this status on. Nova said "it's on its way" about orders that were just placed (26 Dec 2026). */
+const PROGRESS: [RegExp, (typeof ORDER_STATUSES)[number]][] = [
+  [/\b(accepted|confirmed) by the restaurant\b|\brestaurant (has |have )?(already )?(accepted|confirmed)\b/i, "ACCEPTED"],
+  [/\b(started|begun|began|busy) (on |to )?(prepar|cook|mak)|\b(is|are|being|now|currently|already) (now |already |currently |being )*(prepar(ing|ed)|cook(ing|ed))\b/i, "PREPARING"],
+  [/\b(on (its|the|their) way|out for delivery|picked up|left the restaurant)\b/i, "OUT_FOR_DELIVERY"],
+  [/\b(has|have|was|were|been|is|are) (now |already |just |been )*(delivered|arrived)\b/i, "DELIVERED"],
+];
+/** Before such a word, the sentence is about later, or says that it has not happened. */
+const NOT_NOW = /\b(not|never|no longer|before|until|till|once|when|while|if|unless|after|will|would|should|can|could|may|might|soon)\b|n['’]t\b/i;
+
+/** Whether the answer says that an order is further along, or still going, when it is not. English only. */
+export function claimsProgress(answer: string, status: string): boolean {
+  const reached = ORDER_STATUSES.findIndex((s) => s === status);
+  return plainText(answer).split(/[.!?;,\n]|\b(?:but|and|so)\b/i).some((part) => PROGRESS.some(([words, from]) => {
+    const said = words.exec(part);
+    return said !== null && !NOT_NOW.test(part.slice(0, said.index)) && reached < ORDER_STATUSES.indexOf(from);
+  }));
+}
+
 const rupees = (amount: number) => `₹${amount.toLocaleString("en-IN")}`;
 const count = (n: number) => `${n} ${n === 1 ? "dish" : "dishes"}`;
 const KIND: Record<string, string> = { egg: ", egg", nonveg: ", non-veg" };
@@ -302,6 +322,8 @@ async function groundedAnswer(input: Parameters<typeof checkAnswer>[0]): Promise
   const last = outcomes.at(-1);
   const only = outcomes.length === 1 && last!.name === "get_menu" && last!.ok ? last!.result.name as string : undefined;
   const problems = [...findProblems(text, facts, readDishes, only), ...(input.cutShort ? ["cut_short" as const] : [])];
+  const order = outcomes.findLast((o) => o.ok && ABOUT_ORDER.has(o.name))?.result;
+  if (order && claimsProgress(text, order.status)) problems.push("wrong_status");
   const mentions = new Set(readDishes(plainText(text)).map((m) => m.name));
   // Rows count too: a menu can have several dishes with the same name.
   const named = (menu: Json) => {
@@ -347,6 +369,10 @@ async function groundedAnswer(input: Parameters<typeof checkAnswer>[0]): Promise
     if (!read || named(read) === 0 || named(read) >= read.dishes.length) return { text, saved: text, problems };
     const partly = `${text}\n\nThat is only part of the menu: ${read.name} has ${count(read.dishes.length)} for you. Ask for the menu to see them all.`;
     return { text: partly, saved: partly, problems };
+  }
+  if (order && problems.includes("wrong_status")) {
+    const facts = `${resultText({ name: "track_order", ok: true, result: order })}\nOrder number: ${order.order_id}${order.can_cancel ? "\nYou can still cancel it." : ""}`;
+    return { text: facts, saved: facts, problems };
   }
   const own = last?.ok ? resultText(last) : null;
   const replacement = problems.includes("invented_offer") ? [NO_OFFERS, ...(own ? [own] : [])].join("\n\n") : own ?? UNCHECKED;

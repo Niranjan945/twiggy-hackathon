@@ -4,7 +4,7 @@ AI food-ordering agent for the India AI Open competition (public rules page, rea
 
 ## Current phase
 
-Milestone 1 is merged. The ordering API, `/mcp`, dataset evaluations, chat agent (`apps/api/src/agent`, tested only with a mock model) and web page are built and tested locally; nothing is deployed and Neon has no tables yet. Next steps: `06_TIMELINE.md`. Migrating or importing into Neon needs the team's approval each time. The team approved local development of the ordering features on 23 Dec 2026. Deploying, merging and paid services still need approval. Voice is mandatory but comes after the text and MCP flow works.
+The ordering API, `/mcp`, evaluations, chat agent (tested with real Nova 2 Lite) and web page are on `main`; the API and website deploy to two Vercel projects (TD-61). Neon is migrated, imported and has its restricted login: do not repeat those steps. Any change to Neon needs the team's approval each time. The team approved local development of the ordering features on 23 Dec 2026. Deploying, merging and paid services still need approval. Voice is an optional bonus and is not built (TD-60).
 
 ## Never change (competition contract)
 

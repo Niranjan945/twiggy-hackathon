@@ -2,11 +2,13 @@
 
 An AI food-ordering agent for the India AI Open. Genie finds food that fits a person's diet, allergies and budget, and orders only after explicit approval. The same commerce rules will serve the web app and external AI clients through MCP.
 
+This is a competition demo, not a real food service: nobody cooks, delivers or takes a payment.
+
 How it is built: [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## Status
 
-Checked on 25 December 2026. Nothing is deployed yet.
+Checked on 26 December 2026. Nothing is deployed yet.
 
 | Requirement | State |
 |---|---|
@@ -18,6 +20,13 @@ Checked on 25 December 2026. Nothing is deployed yet.
 | M6 Evaluations | Built, results below |
 | G1 Streaming and tool trace | Partly: tool steps stream live, the answer text arrives in one piece |
 | G2 Preference memory, G3 pushed tracking, voice, Hinglish, group orders | Not built |
+
+### Known limits
+
+- **Allergens that are not saved** are held only inside the Genie chat where someone named them. The website's cart buttons, the API and `/mcp` check only the saved profile. Genie asks people to save the allergen; if they do not, those other ways can still order such a dish (TD-59).
+- **An empty allergen list proves nothing.** 875 of the 3,000 dishes list no allergens. That means "not listed", not "free of".
+- Reading allergens from sentences works in English only.
+- The AI spending cap is checked before each call and recorded after it, so requests at the same moment can go slightly over it.
 
 ## Accounts
 
@@ -129,10 +138,22 @@ pnpm dev:web   # http://localhost:3000
 | `POST /api/chat` | One message to the agent; answers with a stream of events. |
 | `/api/...` | The same operations for the web app; see `apps/api/src/routes.ts`. |
 
-### Before deploying
+### Vercel
 
-- **API:** set `HOST=0.0.0.0`. The host sets `PORT` itself. Set `APP_DATABASE_URL` and not the owner's `DATABASE_URL`. Do not set `AWS_PROFILE` or `GROQ_API_KEY`.
-- **Website:** set `API_URL` before the build. `next.config.ts` waits 120 seconds for a silent answer; the default of Next.js is 30, and Genie can take longer.
+Two projects from this repository, both on Node 22 (TD-61):
+
+| Project | Root directory | Settings |
+|---|---|---|
+| API | `apps/api` | `apps/api/vercel.json` runs `build:vercel`, which bundles the API into one function in Singapore. Variables: `APP_DATABASE_URL`, `AWS_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `BEDROCK_PRIMARY_MODEL` |
+| Website | `apps/web` | `API_URL`, the public address of the API project, set before the build |
+
+Rate limits are counted in memory, so each running instance counts for itself.
+
+### Before deploying anywhere
+
+
+- **API on a server of its own:** set `HOST=::`, which accepts IPv4 and IPv6; some private networks use only IPv6. Set a fixed `PORT`, such as 4000, because the website needs it in `API_URL`. Set `APP_DATABASE_URL` and not the owner's `DATABASE_URL`. Do not set `AWS_PROFILE` or `GROQ_API_KEY`.
+- **Website:** set `API_URL` before the build, such as `http://<api host>:4000`, without a slash at the end. A change needs a new build. `next.config.ts` waits 120 seconds for a silent answer; the default of Next.js is 30, and Genie can take longer.
 
 `TRUSTED_PROXIES` decides whose `X-Forwarded-For` header the API believes. The default is nobody's, which is safe but makes everyone behind one proxy share its limits: 600 requests, 600 chat messages, and 60 new test tokens, sign-ups or logins a minute. Signed-in people also have 20 chat messages a minute each, counted by account, so they do not use up each other's. The hosting is not decided (TD-37), so the right value is not known yet. To find it:
 
@@ -142,6 +163,8 @@ pnpm dev:web   # http://localhost:3000
 4. Check it: a request with an invented `X-Forwarded-For` must still be logged under the real address.
 
 Every model call is logged with `promptVersion` and `commit`. Change `PROMPT_VERSION` (`apps/api/src/agent/turn.ts`) with the instructions or a tool's behaviour.
+
+**After deploying,** run `pnpm smoke https://<api address>`. It checks login, isolation, the eight tools, a saved allergen, stale previews and one order over `/mcp`, without an AI model. It leaves three test accounts and one cancelled order in that database.
 
 Settings for later milestones are listed in `.env.example`. Never commit real values.
 
@@ -176,7 +199,7 @@ pnpm db:validate                          # read-only: compare the database with
 
 | Where | What AI did |
 |---|---|
-| The product | Amazon Bedrock (Nova 2 Lite) answers in Genie, with Groq (gpt-oss-120b) as fallback. Rules, prices, approvals and orders are decided by code |
+| The product | Amazon Bedrock (Nova 2 Lite) answers in Genie, with Groq (gpt-oss-120b) built as a fallback but switched off for the release. Rules, prices, approvals and orders are decided by code |
 | Development | Claude Code wrote most of the code, tests and documents, under the team's direction and review. Its commits carry a `Co-Authored-By` line. ChatGPT was used for planning |
 | Problems found with AI output | Real models showed 14 of 22 dishes as "the menu" and invented sizes; one approved its own order through a flag we had added. Both led to checks in code (TD-51, TD-53) |
 

@@ -58,6 +58,11 @@ it("stops at a sentence when an answer is long", () => {
   const text = forSpeaker("This is one sentence of the answer. ".repeat(20));
   expect(text.length).toBeLessThanOrEqual(400);
   expect(text).toMatch(/answer\.$/);
+  // The total and the question are always read. The address is on the screen.
+  const order = `I added Paneer Butter Masala and three more dishes. ${"They are all rated very well by other people. ".repeat(5)}The total is ₹409. To order, please say: yes, place the order.`;
+  const heard = forSpeaker(`${order}\n\nDelivery to: 12 Lake Road, Bengaluru.`);
+  expect(heard).toMatch(/^I added Paneer.* The total is 409 rupees\. To order, please say: yes, place the order\.$/);
+  expect(heard.length).toBeLessThanOrEqual(200);
   expect(forSpeaker("My picks:\n- Pav Bhaji, ₹114\nWhich one?")).toBe("My picks: Pav Bhaji, 114 rupees. Which one?");
 });
 

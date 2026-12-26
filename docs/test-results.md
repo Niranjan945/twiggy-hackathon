@@ -6,7 +6,7 @@ Measured on 25 and 26 December 2026.
 
 | Test | Result |
 |---|---|
-| Automatic tests | 546 passed, 4 skipped |
+| Automatic tests | 548 passed, 4 skipped |
 | Order from another AI app: Claude Code with only our eight tools, asked for "something spicy under ₹300 that arrives in 30 minutes, no peanuts, I'm vegetarian" | Correct dish and preview in 11 seconds, and it asked before ordering |
 | Group order in Chrome: a host on a computer and a friend on a phone screen | Passed |
 | Voice in Chrome: 26 things that can go wrong | 26 of 26 passed |

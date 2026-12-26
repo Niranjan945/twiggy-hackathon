@@ -1,10 +1,17 @@
 /* Plum night, rani pink, turmeric and cream: the colours of a wedding biryani. Pink always means "go on". */
 :root {
   --ink: #3a0a22; --soft: #75505f; --rani: #cf1259; --rani-deep: #a90c47; --turmeric: #ffb60a; --cream: #fff4dc; --wash: #fdf5ec; --line: #ecdccf; --leaf: #1f7a33; --chilli: #b22a18; --blush: #fde8ee;
+  --solid: var(--ink); --pink: var(--rani); --card: var(--cream); --field: #fff; --dim: #eee3dc; --night: #1b070f;
   --side: max(5vw, 1.25rem); --lift: 0 .1rem .3rem rgb(58 10 34 / .06), 0 .6rem 1.8rem rgb(58 10 34 / .09); --out: cubic-bezier(.2, .8, .2, 1); color-scheme: light;
 }
+/* Black, so that only the food has colour. The first page keeps the colours of its story. */
+:is(.shop, .setup, .party, .credits) {
+  --ink: #fbf3ea; --soft: #b5a3a8; --pink: #ff6b9d; --wash: #191315; --line: #352a2e; --chilli: #ff8f78; --blush: #3a1420; --leaf: #2f9e49;
+  --solid: #641a3e; --card: #211a1c; --field: #120d0f; --dim: #2b2326; color: var(--ink); color-scheme: dark;
+}
+body:has(> :is(.shop, .setup, .party, .credits), > div > .shop) { color-scheme: dark; }
 * { box-sizing: border-box; min-width: 0; }
-body { margin: 0; background: #fff; color: var(--ink); font: 1rem/1.5 var(--text), system-ui, sans-serif; overflow-x: clip; }
+body { margin: 0; background: #090708; color: var(--ink); font: 1rem/1.5 var(--text), system-ui, sans-serif; overflow-x: clip; }
 h1, h2, h3, p, ul, ol, dl, dd, fieldset { margin: 0; padding: 0; border: 0; }
 ul, ol { list-style: none; }
 h1, h2 { font-family: var(--display), serif; font-weight: 400; line-height: 1.1; text-wrap: balance; } h3 { font-weight: 700; line-height: 1.25; }
@@ -20,18 +27,18 @@ button:disabled { cursor: default; }
 .logo { display: inline-flex; align-items: center; gap: .5rem; font-family: var(--display), serif; font-size: 1.35rem; line-height: 1; white-space: nowrap; }
 .logo svg { width: 1.9rem; }
 a:has(> .logo) { text-decoration: none; }
-.button { display: inline-flex; align-items: center; justify-content: center; min-height: 3rem; padding: .4rem 1.4rem; border-radius: 1.5rem; background: var(--ink); color: #fff; font-weight: 700; text-decoration: none; text-align: center; transition: background .2s, transform .2s var(--out); }
-.button:hover:not(:disabled) { background: #5a1a3a; } .button:active:not(:disabled) { transform: scale(.97); }
+.button { display: inline-flex; align-items: center; justify-content: center; min-height: 3rem; padding: .4rem 1.4rem; border-radius: 1.5rem; background: var(--solid); color: #fff; font-weight: 700; text-decoration: none; text-align: center; transition: background .2s, transform .2s var(--out); }
+.button:hover:not(:disabled) { background: #7b2450; } .button:active:not(:disabled) { transform: scale(.97); }
 .button.go { background: var(--rani); } .button.go:hover:not(:disabled) { background: var(--rani-deep); }
 .button.quiet { background: none; box-shadow: inset 0 0 0 1.5px var(--line); color: var(--ink); } .button.quiet:hover:not(:disabled) { background: var(--wash); }
-.button:disabled { background: #eee3dc; color: var(--soft); }
+.button:disabled { background: var(--dim); color: var(--soft); }
 .link { text-decoration: underline; text-underline-offset: .2em; font-weight: 650; }
 .small { font-size: .875rem; color: var(--soft); }
-.problem { color: var(--chilli); font-weight: 600; } .warning { padding: .8rem 1rem; border-radius: 1rem; background: #ffefc4; font-weight: 600; }
-.food { display: block; width: 100%; height: 100%; object-fit: cover; user-select: none; background: var(--cream); }
+.problem { color: var(--chilli); font-weight: 600; } .warning { padding: .8rem 1rem; border-radius: 1rem; background: #ffefc4; color: var(--night); font-weight: 600; }
+.food { display: block; width: 100%; height: 100%; object-fit: cover; user-select: none; background: var(--card); }
 .mark { flex: none; display: inline-block; width: .95rem; height: .95rem; margin-right: .4rem; vertical-align: -.1em; border: 2px solid var(--leaf); border-radius: 3px; background: radial-gradient(circle, var(--leaf) 42%, #fff 48%); }
 .mark.nonveg { border-color: #a3301c; background: radial-gradient(circle, #a3301c 42%, #fff 48%); } .mark.egg { border-color: #b97800; background: radial-gradient(circle, #b97800 42%, #fff 48%); }
 .bubble { width: fit-content; max-width: 88%; padding: .65rem .95rem; border-radius: 1.2rem 1.2rem 1.2rem .3rem; background: var(--wash); white-space: pre-wrap; overflow-wrap: anywhere; animation: rise-in .4s var(--out) backwards; }
-.bubble.you { margin-left: auto; border-radius: 1.2rem 1.2rem .3rem 1.2rem; background: var(--ink); color: #fff; } .bubble.problem { background: var(--blush); }
+.bubble.you { margin-left: auto; border-radius: 1.2rem 1.2rem .3rem 1.2rem; background: var(--solid); color: #fff; } .bubble.problem { background: var(--blush); }
 @keyframes rise-in { from { opacity: 0; transform: translateY(1.1rem); } }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }

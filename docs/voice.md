@@ -6,16 +6,16 @@ A floating Genie is on every page. It is silent until you call it, like Alexa. V
 
 1. Tap the microphone. Genie listens at once. After the first talk it asks whether it may wait for "Hey Genie", so that you can call it without touching anything.
 2. It greets you by name: "Hi Asha! What would you like to eat?"
-3. Speak. It hears when you stop, does what you asked, shows it on the page, tells you, and listens again.
+3. Speak. It hears when you stop, does what you asked, shows it on the page, tells you in one or two short sentences, and listens again. You see waves, not the conversation: that is under **Chat**. People who cannot hear Genie can switch its words on in the settings.
 4. Say "thank you" or "stop", or say nothing for 7 seconds, and it goes quiet. If it heard nothing at all, it tells you to check the microphone.
 
 | You say | What happens |
 |---|---|
-| "Something spicy under 200" | The dishes appear, and Genie names a few |
+| "Something spicy under 200" | The dishes appear, and Genie names one or two |
 | "Pick for me" | It adds the best rated dish that fits your rules, and shows the bill |
 | "Repeat my last order" | The dishes of your latest order go into the cart, and the bill appears |
 | "Yes, place the order" | The order is placed |
-| "Speak in Telugu" | It changes the language. English, Hindi and Telugu are also under **Settings** |
+| "Speak in Telugu" | It changes the language. English, Hindi and Telugu are also in the settings, next to the microphone |
 
 Not logged in, or the session has ended? Genie says so, opens the login page, and carries on with your request afterwards.
 
@@ -48,6 +48,7 @@ Not logged in, or the session has ended? Genie says so, opens the login page, an
 
 ## Limits
 
+- Say "Hey Genie", not only "Genie": Chrome hears that as "chini" (sugar). A sentence that begins with "hygiene" also wakes it.
 - "Hey Genie" needs a browser with speech recognition, such as Chrome. Elsewhere, tap the microphone.
 - It works only while the website is open.
 - Before a login, your sentence is written down by the browser, and Genie answers with the browser's own voice. If it has none for your language, you only see the words.
@@ -80,4 +81,6 @@ A whole conversation in Chrome, with a pretend microphone, AI and speech service
 
 On the server, a spoken yes orders nothing when the bill is older than ten minutes, the cart has changed, nothing was shown, or the words say anything else, such as "yes, but make it two". Heard twice, it orders once.
 
-Still to test: real people, the real "Hey Genie", phones, and browsers other than Chrome.
+The real speech recognition of Chrome, with two computer voices instead of a microphone: "Hey Genie" woke the real page every time, with and without a request behind it. "OK Genie" missed once in two.
+
+Still to test: more real people, phones, and browsers other than Chrome.

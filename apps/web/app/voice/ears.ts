@@ -1,4 +1,4 @@
-import { calledWith } from "./words";
+import { calledIn } from "./words";
 
 /** Sarvam takes 30 seconds. */
 const LONGEST_MS = 25_000;
@@ -45,7 +45,7 @@ export async function record(signal: AbortSignal, onLevel: (level: number) => vo
 }
 
 type Heard = { resultIndex: number; results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal: boolean }> };
-type Recogniser = { lang: string; continuous: boolean; interimResults: boolean; start: () => void; abort: () => void; onresult: ((e: Heard) => void) | null; onend: (() => void) | null; onerror: ((e: { error: string }) => void) | null };
+type Recogniser = { lang: string; continuous: boolean; interimResults: boolean; maxAlternatives: number; start: () => void; abort: () => void; onresult: ((e: Heard) => void) | null; onend: (() => void) | null; onerror: ((e: { error: string }) => void) | null };
 /** The browser's own listening. Chrome, Edge and Safari have it. */
 const recogniser = (): (new () => Recogniser) | undefined => {
   const w = window as unknown as Record<string, (new () => Recogniser) | undefined>;
@@ -70,15 +70,17 @@ export function waitForName(language: string, on: { heard: (command: string) => 
     const ear = current = new Recognition();
     ear.lang = language;
     ear.continuous = ear.interimResults = true;
+    // The name is often only the second or third guess.
+    ear.maxAlternatives = 5;
+    let from = 0;
     ear.onresult = (e) => {
       wait = 300;
-      let text = "", final = true;
-      for (let i = e.resultIndex; i < e.results.length; i++) { text += ` ${e.results[i]![0]!.transcript}`; final &&= e.results[i]!.isFinal; }
-      const said = calledWith(text);
-      if (said === null && command === null) return;
-      if (command === null) on.called();
-      // After the name, a new result may hold only the rest of the sentence.
-      command = said ?? text.trim();
+      // One sentence arrives in several pieces, so read the last few together, and after the call everything since then.
+      if (command === null) from = Math.max(0, e.results.length - 3);
+      const pieces = Array.from(e.results).slice(from);
+      const said = calledIn(pieces.map((piece) => Array.from(piece, (guess) => guess.transcript)));
+      if (said === null) { if (command === null) return; } else { if (command === null) on.called(); command = said; }
+      const final = pieces.every((piece) => piece.isFinal);
       clearTimeout(pause);
       pause = setTimeout(finish, command === "" ? 900 : final ? 500 : 1_300);
     };
@@ -115,17 +117,17 @@ export function dictate(language: string, signal: AbortSignal, onWords: (text: s
 }
 
 const WOMAN = /female|heera|neerja|swara|kalpana|shruti|zira|aria|jenny|samantha|veena|lekha|google (?!uk english male)/i;
-/** Says one sentence with the browser's own voice, a woman's where there is one. Without a voice for the language there is no sound: the words are on the screen. */
-export function browserVoice(text: string, language: string, signal: AbortSignal): Promise<void> {
+/** Says one sentence with the browser's own voice, a woman's where there is one. False when there is no voice for the language. */
+export function browserVoice(text: string, language: string, signal: AbortSignal): Promise<boolean> {
   const speech = window.speechSynthesis;
   const voices = speech?.getVoices().filter((v) => v.lang.replace("_", "-").startsWith(language.slice(0, 2))) ?? [];
   const here = voices.filter((v) => v.lang.replace("_", "-") === language);
   const voice = here.find((v) => WOMAN.test(v.name)) ?? voices.find((v) => WOMAN.test(v.name)) ?? here[0] ?? voices[0];
-  if (!voice || signal.aborted) return Promise.resolve();
+  if (!voice || signal.aborted) return Promise.resolve(false);
   return new Promise((resolve) => {
     // Some browsers never report the end.
-    const limit = setTimeout(() => { speech.cancel(); resolve(); }, 9_000);
-    const done = () => { clearTimeout(limit); resolve(); };
+    const limit = setTimeout(() => { speech.cancel(); resolve(true); }, 9_000);
+    const done = () => { clearTimeout(limit); resolve(true); };
     const words = new SpeechSynthesisUtterance(text);
     words.voice = voice;
     words.lang = voice.lang;

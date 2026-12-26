@@ -1,15 +1,34 @@
 import type { Language } from "./phrases.ts";
 
-/** How speech recognisers write "Genie". The unusual spellings count only after "hey" or the like. */
+/**
+ * How speech recognisers write "Genie", collected from Chrome with computer voices on 26 Dec 2026. The unusual
+ * spellings count only after "hey" or the like. Chrome often joins "Hey Genie" into one word, such as "hygiene".
+ */
 const NAME = "genie|jeanie|jeannie|genii|जिनी|जीनी|जिन्नी|जेनी|జీనీ|జినీ|జిని|జెనీ|జిన్నీ";
-const NEARLY = `${NAME}|jenny|jennie|gini|jini|jinny|ginny|jeany|junie|gene`;
-const HELLO = "hey|hay|hi|hello|ok|okay|a|he|हे|हाय|हेलो|హే|హాయ్";
-const WAKE = new RegExp(`(?:^|[^\\p{L}\\p{M}])(?:(?:${HELLO})[\\s,]+(?:${NEARLY})|(?:${NAME}))(?![\\p{L}\\p{M}])`, "giu");
+const NEARLY = `${NAME}|jenny|jennie|jeni|jenie|jeeni|jeene|jini|jinni|jinny|gini|ginni|ginny|geni|geenie|jeany|jeanne|junie|gene|gina|guinea|chini|cheeni|ji ne|जीने|जी ने|चीनी|जिन्नि|జీని|జీనే|చీని|చిని|చిన్ని`;
+const JOINED = "hygien\\p{L}*|halogen\\p{L}*|haji ne|kgini|है (?:जीने|जीनी|जिनी|चीनी)|हाजी ने|हाइलोजनी|హాజీని|హాజీ ని|హలోజీని|ఐ జీని";
+const HELLO = "hey|hay|hai|high|hy|hi|hello|helo|hallo|ok|okay|a|he|हे|हाय|हां|हेलो|हैलो|ओके|హే|హాయ్|హలో|ఓకే";
+const WAKE = new RegExp(`(?:^|[^\\p{L}\\p{M}])(?:(?:${HELLO})[\\s,]+(?:${NEARLY})|(?:${NAME}))(?![\\p{L}\\p{M}])|^\\s*(?:${JOINED})(?![\\p{L}\\p{M}])`, "giu");
 
 /** The words after the last "Genie", or null if nobody called. */
 export function calledWith(heard: string): string | null {
   const last = [...heard.matchAll(WAKE)].at(-1);
   return last ? heard.slice(last.index + last[0].length).replace(/^[\s,.!?:;-]+/, "").trim() : null;
+}
+
+/**
+ * The same, for what a recogniser reports: for each piece of speech its guesses, the best one first. A name that is
+ * only in one piece or in a lower guess counts too, and the rest of the sentence comes from the best guesses.
+ */
+export function calledIn(pieces: string[][]): string | null {
+  const best = pieces.map((guesses) => guesses[0] ?? "");
+  const said = calledWith(best.join(" ").replace(/\s+/g, " "));
+  if (said !== null) return said;
+  for (let i = pieces.length - 1; i >= 0; i--) for (const guess of pieces[i]!) {
+    const command = calledWith(guess);
+    if (command !== null) return [command, ...best.slice(i + 1)].join(" ").replace(/\s+/g, " ").trim();
+  }
+  return null;
 }
 
 const BYE = /^(?:(?:ok|okay|no|genie|thanks?|thank you|that'?s|it'?s)[\s,.!]*)*(?:stop|stop listening|never ?mind|good ?bye|bye(?: bye)?|go to sleep|be quiet|that'?s all|nothing(?: else)?|thanks?(?: a lot)?|thank you(?: so much| very much)?)(?:[\s,.!]+(?:genie|thanks?|thank you|bye))*[\s.!]*$/i;

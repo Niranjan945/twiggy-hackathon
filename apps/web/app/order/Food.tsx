@@ -2,15 +2,15 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Cart, Dish, Kitchen, Menu, SearchResult, Suggestions } from "../api";
 import { COVER, picture } from "../dishes";
 import { Moment } from "./Moment";
-import { Bold, Food, plain, rupees, Spice, VegMark } from "../ui";
+import { Food, plain, rupees, Spice, VegMark } from "../ui";
 
 export type Filters = { query: string; cuisine: string; spice: "" | "mild" | "hot"; sort: "best" | "price" | "fastest" };
 export const NO_FILTERS: Filters = { query: "", cuisine: "", spice: "", sort: "best" };
 export type View = { kind: "results"; by: "you" | "genie"; results: SearchResult } | { kind: "menu"; menu: Menu } | { kind: "refused" };
 type Choose = (dish: Pick<Dish, "dish_id" | "name">, quantity: number) => void;
 
-export function FoodPanel({ view, filters, cuisines, loading, cart, busy, said, city, now, onGroup, onFilter, onMenu, onBack, onChoose, onRetry }: {
-  view: View | null; filters: Filters; cuisines: { cuisine: string; restaurants: number }[]; loading: boolean; cart: Cart | null; busy: boolean; said: string | null; city: string; now: Suggestions | null; onGroup: (restaurantId: string) => void;
+export function FoodPanel({ view, filters, cuisines, loading, cart, busy, city, now, onGroup, onFilter, onMenu, onBack, onChoose, onRetry }: {
+  view: View | null; filters: Filters; cuisines: { cuisine: string; restaurants: number }[]; loading: boolean; cart: Cart | null; busy: boolean; city: string; now: Suggestions | null; onGroup: (restaurantId: string) => void;
   onFilter: (filters: Filters) => void; onMenu: (id: string) => void; onBack: () => void; onChoose: Choose; onRetry: () => void;
 }) {
   const top = useRef<HTMLElement>(null);
@@ -39,7 +39,6 @@ export function FoodPanel({ view, filters, cuisines, loading, cart, busy, said, 
   const chosen = <K extends keyof Filters>(key: K, value: Filters[K]) => onFilter({ ...filters, [key]: value });
   return (
     <section className="kitchen" ref={top} aria-label="Food" aria-busy={loading}>
-      {said && view?.kind === "results" && view.by === "genie" && <p className="said"><strong>Genie</strong> <Bold text={said} /></p>}
       {now && view?.kind === "results" && view.by === "you" && !filters.query && !filters.cuisine && <Moment now={now} busy={busy} onAdd={(dish_id, name) => onChoose({ dish_id, name }, 1)} onCuisine={(cuisine) => onFilter({ ...NO_FILTERS, cuisine })} />}
       <ul className="rail" aria-label="Cuisines">
         {cuisines.map(({ cuisine, restaurants }) => <li key={cuisine}><button aria-pressed={filters.cuisine === cuisine} title={`${restaurants} open`} onClick={() => onFilter({ ...filters, query: "", cuisine: filters.cuisine === cuisine ? "" : cuisine })}><Food name={COVER[cuisine] ?? ""} small />{cuisine}</button></li>)}

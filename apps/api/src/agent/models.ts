@@ -6,7 +6,7 @@ import type { LanguageModel } from "ai";
 /** One model the agent can use. Prices are US dollars per million tokens, which is also millionths of a dollar per token. */
 export type Candidate = { provider: string; modelId: string; model: LanguageModel; inputPrice: number; outputPrice: number };
 
-/** Only providers with settings are offered. Order matters: the first is the primary (AI_PROVIDER_ARCHITECTURE.md). */
+/** Only providers with settings are offered. Order matters: the first is the primary (docs/decisions.md, TD-19). */
 export function candidatesFromEnv(env: NodeJS.ProcessEnv): Candidate[] {
   const set = (name: string, fallback = "") => env[name]?.trim() || fallback;
   const candidates: Candidate[] = [];

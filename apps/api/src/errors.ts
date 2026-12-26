@@ -1,6 +1,6 @@
 import { OrderingError, type OrderingErrorCode } from "@twiggy/db";
 import { z } from "zod";
-import { toOutput } from "./output.ts";
+import { toOutput } from "./format-result.ts";
 
 /** What a caller may see. Everything else stays in the log. */
 export class ApiError extends Error {

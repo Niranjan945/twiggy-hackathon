@@ -3,7 +3,7 @@ import { asc } from "drizzle-orm";
 import type { Dataset, Db } from "./dataset.ts";
 import * as schema from "./schema.ts";
 
-/** Facts about the competition dataset, recorded in 09_DATASET.md. */
+/** Facts about the competition dataset, recorded in docs/dataset.md. */
 const EXPECTED = {
   restaurants: 120, dishes: 3000, dishesPerRestaurant: 25, closed: 9,
   cities: { Bengaluru: 20, Chennai: 20, Delhi: 20, Hyderabad: 20, Mumbai: 20, Pune: 20 },

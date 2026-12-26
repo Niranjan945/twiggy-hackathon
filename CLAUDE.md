@@ -1,10 +1,10 @@
 # Twiggy Genie — instructions for Claude Code
 
-AI food-ordering agent for the India AI Open competition (public rules page, read 23 Dec 2026: submit by **26 Dec 2026, 11:59 PM**; our notes said 27 Dec, so work to the 26th). Planning docs live in `twiggy_genie_documentation_pack/`; read `00_READ_ME.md` first. Decisions are logged in `TECHNICAL_DECISIONS.md`.
+AI food-ordering agent for the India AI Open competition (public rules page, read 23 Dec 2026: submit by **26 Dec 2026, 11:59 PM**). Start with `README.md` and `ARCHITECTURE.md`; guides live in `docs/`. Record decisions in `docs/decisions.md`, short and with an example. Write all documents in plain words, keep one place for each fact, and do not add planning documents.
 
 ## Current phase
 
-The ordering API, `/mcp`, evaluations, chat agent (tested with real Nova 2 Lite) and web page are on `main`; the API and website deploy to two Vercel projects (TD-61). Neon is migrated, imported and has its restricted login: do not repeat those steps. Any change to Neon needs the team's approval each time. The team approved local development of the ordering features on 23 Dec 2026. Deploying, merging and paid services still need approval. Voice is an optional bonus and is not built (TD-60).
+The ordering API, `/mcp`, evaluations, chat agent (tested with real Nova 2 Lite) and web page are on `main`; the API and website run on two Vercel projects, and every merge into `main` deploys them (TD-61). Neon is migrated, imported and has its restricted login: do not repeat those steps. Any change to Neon needs the team's approval each time. The team approved local development of the ordering features on 23 Dec 2026. Deploying, merging and paid services still need approval. Voice is an optional bonus and is not built (TD-60).
 
 ## Never change (competition contract)
 
@@ -18,14 +18,14 @@ The ordering API, `/mcp`, evaluations, chat agent (tested with real Nova 2 Lite)
 - One agent, one commerce system. Text, voice, web and MCP all use the same domain services and policy engine.
 - Models propose tool calls; backend code decides. Never trust a model's claim of success.
 - Text ordering and MCP come before voice (TD-27).
-- AI providers: Bedrock Nova 2 Lite primary, Groq `openai/gpt-oss-120b` text fallback, Sarvam for STT/TTS (see `AI_PROVIDER_ARCHITECTURE.md`). Provider SDKs are imported only inside adapters.
+- AI providers: Bedrock Nova 2 Lite primary, Groq `openai/gpt-oss-120b` text fallback, Sarvam for STT/TTS (TD-19). Provider SDKs are imported only inside adapters.
 - A model sees only what `outbound()` in `agent/privacy.ts` returns (TD-55). A new tool field must be added there on purpose. Never log prompts or answers.
 - Never call a dish free of an allergen or safe: say "no listed gluten" (`agent/wording.ts`). Store and compare times in UTC, show them in India time (TD-58).
 - Never search for food without an allergen that is not saved: the cart and order check only the saved profile, so ask the user to save it (TD-59). Patterns in `policy/exclusions.ts` must stay fast on repeated words.
-- Failover is per model step; tools run only after a complete, validated step and are recorded with idempotency keys (`AI_FAILOVER_STRATEGY.md`). Never retry auth/config errors in a loop. Never pretend voice works when it doesn't.
+- Failover is per model step; tools run only after a complete, validated step and are recorded with idempotency keys (TD-12, TD-19). Never retry auth/config errors in a loop. Never pretend voice works when it doesn't.
 - Money in integer paise. PostgreSQL transactions for cart/order operations. Money amounts stay within `MAX_PAISE`.
 - Change carts only with `changeCart` and create orders only with `placeOrder` (`packages/db/src/orders.ts`). Both the preview and `placeOrder` check diet and allergens, with `safetyProblem` (`packages/core/src/policy`). `packages/db/drizzle/0001_order_integrity.sql` and the function in `0002_snapshot_totals.sql` protect orders; they are hand-written, so never regenerate them. Never edit an applied migration (TD-33, TD-34). Validate offers with `parseOffer` before inserting them (TD-30, TD-31).
-- The eight tools are defined once, in `apps/api/src/operations.ts`; REST and MCP both run them. Never return restaurant descriptions: they hold prompt injections. `place_order` takes only `confirmation_id`, as the official brief says: never add an approval argument. In our chat, approval is saved by the web button or a typed "yes" that code reads (`agent/yes.ts`); for MCP see `apps/api/src/approval.ts` (TD-43, TD-53).
+- The eight tools are defined once, in `apps/api/src/operations.ts`; REST and MCP both run them. Never return restaurant descriptions: they hold prompt injections. `place_order` takes only `confirmation_id`, as the official brief says: never add an approval argument. In our chat, approval is saved by the web button or a typed "yes" that code reads (`agent/typed-approval.ts`); for MCP see `apps/api/src/mcp-approval.ts` (TD-43, TD-53).
 - API, web server and Neon all run in Singapore. No Redis (TD-35, TD-38).
 - After a timeout, repeat `placeOrder` only with the same confirmation ID. Set database time limits on the role: Neon ignores them from the client (TD-36). A migration that adds a table also updates `packages/db/sql/app-role.sql` and `rollback.sql`. Never delete users: close them with `deactivateAccount` (TD-44). `0004_keep_order_history.sql` holds a hand-written function: never regenerate it (TD-45).
 
@@ -42,17 +42,17 @@ Next.js with AI Elements (not the Vercel Chatbot starter) · own email login (TD
 ## Pricing and savings
 
 - Evaluator mode (dataset prices, ₹0 fees, no offers) is mandatory for `/api/eval/token` accounts. Never read the pricing mode or account type from a request or model output.
-- Diet and allergen filters run before savings. Cashback and gift cards never count as discounts. See `10_SMART_SAVINGS.md`.
+- Diet and allergen filters run before savings. Cashback and gift cards never count as discounts.
 
 ## Data
 
-Facts and gaps: `09_DATASET.md`. Use dish IDs, never names, in carts and orders. `is_open` alone decides order acceptance.
+Facts and gaps: `docs/dataset.md`. Use dish IDs, never names, in carts and orders. `is_open` alone decides order acceptance.
 
-Competition dataset is in `DataSet/twiggy_genie_v1/` and is **not** committed (`DataSet/` and `zip-files(Extra)/` are gitignored). Inspect with DuckDB; never invent restaurants, items, prices or offers.
+Competition dataset is in `DataSet/twiggy_genie_v1/` and is **not** committed (`DataSet/` is gitignored). Inspect with DuckDB; never invent restaurants, items, prices or offers.
 
 ## Commands
 
-`pnpm test` · `pnpm typecheck` · `pnpm build:web` · `pnpm db:generate`. See `README.md` for setup and database commands. `db:migrate` and `db:import` require `--target host/database`; never pass it without approval.
+`pnpm test` · `pnpm typecheck` · `pnpm build:web` · `pnpm db:generate` · `pnpm smoke` · `pnpm speed`. See `docs/developer-guide.md` for setup and database commands. `db:migrate` and `db:import` require `--target host/database`; never pass it without approval.
 
 ## Verification
 

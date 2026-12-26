@@ -3,7 +3,7 @@ import { authenticate, type Db } from "@twiggy/db";
 import Fastify from "fastify";
 import type { Candidate } from "./agent/models.ts";
 import { registerChat } from "./agent/route.ts";
-import { DEFAULT_CAPS, type SpendingCaps } from "./agent/step.ts";
+import { DEFAULT_CAPS, type SpendingCaps } from "./agent/model-step.ts";
 import { registerAuth } from "./auth.ts";
 import { ApiError, errorBody, toApiError } from "./errors.ts";
 import { logFailure, registerMcp } from "./mcp.ts";

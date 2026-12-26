@@ -5,7 +5,7 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { ApiError } from "./errors.ts";
 import { toPaise, type Context } from "./operations.ts";
-import { toOutput } from "./output.ts";
+import { toOutput } from "./format-result.ts";
 
 const rupees = z.number().min(0.01).max(MAX_PAISE / 100).nullable();
 const email = z.string().trim().toLowerCase().pipe(z.email().max(254));

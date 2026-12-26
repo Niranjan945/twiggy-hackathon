@@ -1,6 +1,6 @@
 import { searchWords } from "@twiggy/db";
 
-export type PlainWish = { query?: string; max_price?: number; min_spice?: number; max_spice?: number; max_delivery_minutes?: number };
+type PlainWish = { query?: string; max_price?: number; min_spice?: number; max_spice?: number; max_delivery_minutes?: number };
 
 /** Allergies, diets, refusals and anything about a cart or order need understanding, not word matching. */
 const NEEDS_UNDERSTANDING = /allerg|intoleran|without|avoid|\b(no|not|non|free|except|vegan|veg|vegetarian|eggetarian|jain|halal)\b|n['’]t\b|\b(cancel|track|where|cart|dabba|remove|address|yes|approve|instead)\b/;

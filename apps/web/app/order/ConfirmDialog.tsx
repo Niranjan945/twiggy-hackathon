@@ -3,7 +3,7 @@ import { useEffect, useRef } from "react";
 export type Question = { title: string; text: string; yes: string; no: string; act: () => void };
 
 /** One question at a time, on top of everything. Escape means no. */
-export function Ask({ question, onClose }: { question: Question; onClose: () => void }) {
+export function ConfirmDialog({ question, onClose }: { question: Question; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => { const d = dialog.current; if (d && !d.open) d.showModal(); return () => d?.close(); }, []);
   return (

@@ -1,7 +1,7 @@
 // The mistakes that real models made on 25 Dec 2026, with invented dishes and prices of the same shape.
 import type { ModelMessage } from "ai";
 import { expect, it } from "vitest";
-import { checkAnswer, claimsProgress, dishReader, factsFrom, findProblems, menuText, UNCHECKED, type ToolOutcome } from "./answer.ts";
+import { checkAnswer, claimsProgress, dishReader, factsFrom, findProblems, menuText, UNCHECKED, type ToolOutcome } from "./answer-check.ts";
 
 type Json = Record<string, any>;
 const dish = (id: number, name: string, price: number, over: Json = {}) => ({ dish_id: `D${id}`, name, price, price_paise: price * 100, rating: 4, veg_type: "veg", spice_level: 2, listed_allergens: ["dairy"], ...over });

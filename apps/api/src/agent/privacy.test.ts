@@ -6,7 +6,7 @@ import type { ModelMessage } from "ai";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import type { z } from "zod";
 import { operations } from "../operations.ts";
-import { DEFAULT_CAPS } from "./step.ts";
+import { DEFAULT_CAPS } from "./model-step.ts";
 import { forPerson, maskFor, outbound, SAVED_ADDRESS, TOOL_FIELDS } from "./privacy.ts";
 import { runTurn, type TurnEvent } from "./turn.ts";
 

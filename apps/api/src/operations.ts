@@ -3,8 +3,8 @@ import {
   addToCart, cancelOrder, getMenu, previewOrder, searchRestaurants, submitOrder, trackOrder, viewCart, type Account, type Db,
 } from "@twiggy/db";
 import { z } from "zod";
-import { toOutput } from "./output.ts";
-import { cartOutput, menuOutput, orderOutput, previewOutput, searchOutput } from "./outputs.ts";
+import { toOutput } from "./format-result.ts";
+import { cartOutput, menuOutput, orderOutput, previewOutput, searchOutput } from "./tool-result-schemas.ts";
 
 export type Context = { db: Db; account: Account; simulatorSpeed: number };
 
@@ -102,7 +102,7 @@ export const operations = {
     output: orderOutput,
     readOnly: false,
     destructive: true,
-    // Never approves anything itself. The approval was saved before: see approval.ts and agent/yes.ts.
+    // Never approves anything itself. The approval was saved before: see approval.ts and agent/typed-approval.ts.
     run: ({ db, account, simulatorSpeed }, i) => submitOrder(db, account, i.confirmation_id, simulatorSpeed),
   }),
   track_order: operation({

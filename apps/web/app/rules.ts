@@ -25,6 +25,10 @@ export function conflict(dish: Base, diet: Diet | undefined, allergens: string[]
 
 export const LEAF = ["Hyderabadi Chicken Biryani", "Masala Dosa", "Prawn Curry", "Paneer Butter Masala", "Idli Sambar", "Gulab Jamun", "Lemon Rice", "Egg Fried Rice"].map((name) => DISHES.find((d) => d.name === name)!);
 
+/** Shared accounts for visitors, also listed in the README. Their password is public on purpose. */
+export const DEMOS = [["Vegetarian, no peanut", "asha.demo@example.com"], ["Eats everything", "ravi.demo@example.com"], ["Jain, no dairy", "meera.demo@example.com"]] as const;
+export const DEMO_PASSWORD = "TwiggyDemo2026";
+
 /** Kept for this browser tab only. */
 export const session = {
   get<T>(key: string): T | null { try { return JSON.parse(sessionStorage.getItem(`genie.${key}`) ?? "null") as T | null; } catch { return null; } },

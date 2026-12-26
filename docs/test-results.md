@@ -6,7 +6,7 @@ Measured on 25 and 26 December 2026.
 
 | Test | Result |
 |---|---|
-| Automatic tests | 484 passed, 4 skipped |
+| Automatic tests | 485 passed, 4 skipped |
 | Live service: login, separate accounts, eight tools, allergies, old previews, approval, cancelling | 19 of 19 passed |
 | Live website with the real AI: sign up, search, preview, yes, track, cancel | Passed once |
 | Three "place order" calls at the same moment | One order, as it should be |

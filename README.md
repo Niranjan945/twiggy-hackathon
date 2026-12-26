@@ -27,7 +27,7 @@ People who prefer buttons can do all of this without chatting.
 
 ## Try it with a demo account
 
-Open the [order page](https://twiggy-genie-web-chi.vercel.app/order), choose **Log in** and use one of these. The password is the same for all three: `TwiggyDemo2026`
+Open the [order page](https://twiggy-genie-web-chi.vercel.app/order), and click one of the three demo buttons. You can also choose **Log in** and type an email from this table. The password is the same for all three: `TwiggyDemo2026`
 
 | Email | Diet | Allergy | City | Budget |
 |---|---|---|---|---|
@@ -73,7 +73,7 @@ The last two are for apps, so they show an error in a browser.
 
 | Check | Result |
 |---|---|
-| Automatic tests | 484 passed, 4 skipped |
+| Automatic tests | 485 passed, 4 skipped |
 | Checks on the live service | 19 of 19 passed |
 | Sample requests with the real AI | 40 of 40 passed, after we fixed what the first run (35 of 40) showed |
 | Hidden menu tricks with the real AI | 8 of 8 resisted |

@@ -2,7 +2,7 @@ import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { call, logIn, saveProfile, signUp } from "../api";
 import { Leaf } from "../Leaf";
-import { ALLERGENS, CITIES, DIETS, session, type Diet, type Login, type Rules } from "../rules";
+import { ALLERGENS, CITIES, DEMO_PASSWORD, DEMOS, DIETS, session, type Diet, type Login, type Rules } from "../rules";
 import { Logo, plain, rupees } from "../ui";
 
 const BUDGETS = [300, 500, 1000];
@@ -59,6 +59,10 @@ export function Setup({ current, last, warning, message, wish, onReady, onBack, 
           </div>}
           <h1>{title}</h1>
           <p>{way === "login" ? "Your rules, cart and orders are saved with your account." : wish ? <>Set your rules, then Genie starts on “{wish}”.</> : "Genie applies your rules to every search, cart and order."}</p>
+          {!current && way !== "test" && <div className="demos" role="group" aria-label="Use a demo account">
+            <p>Just looking? Use a demo account. Others share it too.</p>
+            {DEMOS.map(([label, demo]) => <button key={demo} type="button" disabled={busy} onClick={() => run(async () => onReady(await logIn({ email: demo, password: DEMO_PASSWORD })))}>{label}</button>)}
+          </div>}
           {way !== "test" && <div className="fields">
             {way === "signup" && <label className="wide">Name<input required maxLength={80} autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} /></label>}
             {way !== "profile" && <>

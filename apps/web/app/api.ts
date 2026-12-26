@@ -53,7 +53,13 @@ const loginOf = (token: string, { name, email, address, default_budget, diet, al
 
 /** The saved profile decides, not what this browser remembers. */
 export async function logIn(input: { email: string; password: string }): Promise<Login> {
-  const { token } = await call<{ token: string }>("/auth/login", null, input);
+  const enter = (password: string) => call<{ token: string }>("/auth/login", null, { email: input.email.trim(), password });
+  const { token } = await enter(input.password).catch((error: unknown) => {
+    // A copied password often brings a space along.
+    const trimmed = input.password.trim();
+    if (error instanceof RequestError && error.status === 401 && trimmed && trimmed !== input.password) return enter(trimmed);
+    throw error;
+  });
   return loginOf(token, await call<Profile>("/profile", token));
 }
 const profileOf = ({ budget, ...rules }: Rules, address: string | null) => ({ ...rules, address, default_budget: budget });

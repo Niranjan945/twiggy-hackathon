@@ -39,7 +39,8 @@ export async function knownCity(db: Db, name: string): Promise<string> {
 export function registerAuth(app: FastifyInstance, options: { db: Db; contextFor: (authorization: string | undefined) => Promise<Context>; tokensPerMinute: number }) {
   const { db, contextFor } = options;
   const byAddress = { config: { rateLimit: { max: options.tokensPerMinute, timeWindow: "1 minute" } } };
-  // Guessing one person's password from many addresses.
+  // Guessing one person's password from many addresses. Counted before the check and given back after a right one,
+  // so that many people can share a demo account, and guesses at the same moment still all count.
   const byEmail = app.createRateLimit({ max: 10, timeWindow: "15 minutes", keyGenerator: (request) => `login:${logInInput.parse(request.body).email}` });
 
   app.post("/api/auth/signup", byAddress, async (request, reply) => {
@@ -58,6 +59,7 @@ export function registerAuth(app: FastifyInstance, options: { db: Db; contextFor
     if (!used.isAllowed && used.isExceeded) throw new ApiError(429, "too_many_requests", "Too many attempts for this email. Wait 15 minutes and try again.");
     const token = await logIn(db, input);
     if (!token) throw new ApiError(401, "wrong_login", "The email or password is not right.");
+    await byEmail(request, { refund: true });
     return { token };
   });
 

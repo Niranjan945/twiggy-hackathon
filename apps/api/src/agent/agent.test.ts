@@ -725,7 +725,7 @@ it("never orders by voice from old, changed, other or missing previews", async (
   let old = "";
   const late = await ready(tries(() => old));
   old = late.confirmation;
-  await db.execute(`update confirmation set expires_at = clock_timestamp() where id = '${old}'`);
+  await test.sql(`update confirmation set expires_at = clock_timestamp() where id = '${old}'`);
   await late.yes();
   expect(await late.orders()).toBe(404);
 

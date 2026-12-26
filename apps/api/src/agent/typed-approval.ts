@@ -35,7 +35,7 @@ function asked(history: ModelMessage[]): { id: string; second: boolean } | null 
   return states(said.content, preview.total) ? { id: preview.confirmation_id, second: false } : null;
 }
 
-export type Approval = { approved: string } | { question: string; saved: string } | null;
+type Approval = { approved: string } | { question: string; saved: string } | null;
 
 /** Saves the approval, or returns the second question for an order above Rs 2,000. */
 export async function readApproval(db: Db, userId: string, text: string, history: ModelMessage[]): Promise<Approval> {

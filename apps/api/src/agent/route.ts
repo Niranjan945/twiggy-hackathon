@@ -4,7 +4,7 @@ import { ApiError, errorBody, toApiError } from "../errors.ts";
 import { logFailure } from "../mcp.ts";
 import type { Context } from "../operations.ts";
 import type { Candidate } from "./models.ts";
-import type { SpendingCaps } from "./step.ts";
+import type { SpendingCaps } from "./model-step.ts";
 import { PROMPT_VERSION, runTurn } from "./turn.ts";
 
 const chatInput = z.object({ conversation_id: z.uuid().optional(), message: z.string().trim().min(1).max(1_000) });

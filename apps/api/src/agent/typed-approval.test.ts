@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { saysYes, states } from "./yes.ts";
+import { saysYes, states } from "./typed-approval.ts";
 
 it("counts only a message that is nothing but a yes", () => {
   for (const text of ["yes", "Yes!", "yes please", "Yes, I approve. Place the order now.", "ok confirm", "Approved, thank you", "yep go ahead"]) expect([text, saysYes(text)]).toEqual([text, true]);

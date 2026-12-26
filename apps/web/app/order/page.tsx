@@ -5,11 +5,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { call, chat, placeOrder, RequestError, type Cart, type ChatEvent, type Menu, type Order, type Preview, type SearchResult } from "../api";
 import { DIETS, session, type Login } from "../rules";
 import { Logo, plain, rupees } from "../ui";
-import { Ask, type Question } from "./Ask";
+import { ConfirmDialog, type Question } from "./ConfirmDialog";
 import { Chat, type Entry } from "./Chat";
 import { FoodPanel, NO_FILTERS, type Filters, type View } from "./Food";
 import { Setup } from "./Setup";
-import { CartCard, Receipt, Track } from "./Tray";
+import { CartCard, Receipt, Track } from "./OrderPanel";
 import "./order.css";
 
 export default function OrderPage() {
@@ -240,7 +240,7 @@ function Shop({ token, rules, person, onEnd, onEdit }: Login & { onEnd: () => vo
         {([["genie", "Genie"], ["food", "Food"], ["order", "Order"]] as const).map(([id, label]) => <button key={id} className={`to-${id}`} aria-current={tab === id ? "page" : undefined} onClick={() => setTab(id)}>{label}{id === "order" && count > 0 && <b aria-label={`${count} in the cart`}>{count}</b>}</button>)}
       </nav>
       <div className="toast" role={notice?.bad ? "alert" : "status"}>{notice && <p className={notice.bad ? "bad" : ""}>{notice.text}{notice.bad && <button onClick={() => setNotice(null)}>Dismiss</button>}</p>}</div>
-      {question && <Ask key={question.title} question={question} onClose={() => setQuestion(null)} />}
+      {question && <ConfirmDialog key={question.title} question={question} onClose={() => setQuestion(null)} />}
     </div>
   );
 }

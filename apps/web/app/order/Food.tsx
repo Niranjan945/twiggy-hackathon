@@ -6,7 +6,7 @@ import { Food, plain, rupees, Spice, VegMark } from "../ui";
 export type Filters = { query: string; cuisine: string; spice: "" | "mild" | "hot"; sort: "best" | "price" | "fastest" };
 export const NO_FILTERS: Filters = { query: "", cuisine: "", spice: "", sort: "best" };
 export type View = { kind: "results"; by: "you" | "genie"; results: SearchResult } | { kind: "menu"; menu: Menu } | { kind: "refused" };
-export type Choose = (dish: Dish, quantity: number) => void;
+type Choose = (dish: Dish, quantity: number) => void;
 
 export function FoodPanel({ view, filters, cuisines, loading, cart, busy, said, city, onFilter, onMenu, onBack, onChoose, onRetry }: {
   view: View | null; filters: Filters; cuisines: { cuisine: string; restaurants: number }[]; loading: boolean; cart: Cart | null; busy: boolean; said: string | null; city: string;

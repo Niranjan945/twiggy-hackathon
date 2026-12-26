@@ -14,7 +14,7 @@ import { authenticate, createEvaluator, schema, signUp, type Account } from "@tw
 import { createDatasetDb, loadDataset, loadInjectedRestaurantIds, loadIntents, type Intent } from "@twiggy/db/testing";
 import { wrapLanguageModel } from "ai";
 import { candidatesFromEnv } from "../src/agent/models.ts";
-import { DEFAULT_CAPS } from "../src/agent/step.ts";
+import { DEFAULT_CAPS } from "../src/agent/model-step.ts";
 import { PROMPT_VERSION, runTurn, type TurnEvent } from "../src/agent/turn.ts";
 import { grade } from "./grade.ts";
 import { journeys } from "./journeys.ts";

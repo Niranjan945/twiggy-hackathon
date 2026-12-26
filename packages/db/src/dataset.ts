@@ -6,7 +6,7 @@ import * as schema from "./schema.ts";
 
 const rating = z.number().min(0).max(5);
 
-export const restaurantRow = z.strictObject({
+const restaurantRow = z.strictObject({
   id: z.string().regex(/^R\d{3}$/),
   name: z.string().min(1),
   city: z.string().min(1),
@@ -20,7 +20,7 @@ export const restaurantRow = z.strictObject({
   price_band: z.int().min(1).max(4),
 });
 
-export const dishRow = z.strictObject({
+const dishRow = z.strictObject({
   id: z.string().regex(/^D\d{4}$/),
   restaurant_id: z.string(),
   name: z.string().min(1),

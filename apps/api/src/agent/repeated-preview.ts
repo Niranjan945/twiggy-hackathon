@@ -1,6 +1,6 @@
 import type { ModelMessage } from "ai";
 import { SAVED_ADDRESS } from "./privacy.ts";
-import { states } from "./yes.ts";
+import { states } from "./typed-approval.ts";
 
 type Json = Record<string, unknown>;
 

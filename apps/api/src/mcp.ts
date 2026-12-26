@@ -1,7 +1,7 @@
 import { toNodeHandler } from "@modelcontextprotocol/node";
 import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
 import type { FastifyInstance } from "fastify";
-import { approvalQuestion } from "./approval.ts";
+import { approvalQuestion } from "./mcp-approval.ts";
 import { ApiError, errorBody, toApiError } from "./errors.ts";
 import { operations, type Context } from "./operations.ts";
 

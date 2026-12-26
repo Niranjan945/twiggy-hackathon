@@ -1,4 +1,4 @@
-import { createApi } from "./create.ts";
+import { createApi } from "./create-api.ts";
 
 const { app, env } = createApi(process.env);
 

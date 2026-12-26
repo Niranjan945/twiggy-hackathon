@@ -6,13 +6,13 @@ import {
 import type { ModelMessage, ToolResultPart } from "ai";
 import { ApiError, errorBody, notSaved, toApiError } from "../errors.ts";
 import { operations, type Context, type OperationName } from "../operations.ts";
-import { checkAnswer, dishReader, factsFrom, menuText, resultText, type Problem, type ToolOutcome } from "./answer.ts";
+import { checkAnswer, dishReader, factsFrom, menuText, resultText, type Problem, type ToolOutcome } from "./answer-check.ts";
 import type { Candidate } from "./models.ts";
-import { describeWish, readPlainWish } from "./plain.ts";
-import { previewToRepeat } from "./preview.ts";
+import { describeWish, readPlainWish } from "./search-without-ai.ts";
+import { previewToRepeat } from "./repeated-preview.ts";
 import { forPerson, maskFor, SAVED_ADDRESS } from "./privacy.ts";
-import { readApproval, states } from "./yes.ts";
-import { AgentUnavailable, modelStep, type ModelCall, type SpendingCaps } from "./step.ts";
+import { readApproval, states } from "./typed-approval.ts";
+import { AgentUnavailable, modelStep, type ModelCall, type SpendingCaps } from "./model-step.ts";
 
 const MAX_STEPS = 8;
 const MAX_REPAIRS = 2;

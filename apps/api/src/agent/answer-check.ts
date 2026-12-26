@@ -28,7 +28,7 @@ const number = (text: string) => Number(text.replace(/,/g, ""));
 type Prices = Map<string, Set<number>>;
 
 /** What tools really returned, in this conversation. */
-export type Facts = {
+type Facts = {
   prices: Prices;
   /** The same for each restaurant, by its name in lower case: another restaurant may sell the size that this one does not. */
   at: Map<string, Prices>;
@@ -282,7 +282,7 @@ const NUMBER = /\b([2-9]|[1-4]\d|50)\s+(x\s+)?(?=\p{L})/giu;
 const COUNT = /\b([2-9]|[1-4]\d|50|two|three|four|five|six|seven|eight|nine|ten|dozen|several)\s+((?!min|hour|rupees|rs\b|star)\p{L}+\s+){0,2}(dish(es)?|plates?|portions?|meals?|people|persons|friends|orders of)\b/iu;
 const ASKS_MENU = /\bmenu\b|मेन्यू|मेनू|मेन्यु/i;
 
-export type Answer = {
+type Answer = {
   /** What the person sees. */
   text: string;
   /** What the conversation keeps. Shorter, because the model already has the menu in a tool result. */

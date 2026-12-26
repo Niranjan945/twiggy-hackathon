@@ -5,7 +5,7 @@ import { ALLERGENS, DIETS, parseAllergen, safetyProblem, VEG_TYPES } from "./ind
 const dish = (over = {}) => ({ vegType: "veg" as const, jainFriendly: true, allergens: [], ...over });
 const allowed = (diet: (typeof DIETS)[number], over = {}) => safetyProblem({ diet, allergens: [] }, dish(over)) === null;
 
-it("maps each diet to the dishes in 09_DATASET.md", () => {
+it("maps each diet to the dishes in docs/dataset.md", () => {
   const plainVeg = { jainFriendly: false }, egg = { vegType: "egg", jainFriendly: false }, meat = { vegType: "nonveg", jainFriendly: false };
   expect(DIETS.map((d) => [d, allowed(d), allowed(d, plainVeg), allowed(d, egg), allowed(d, meat)])).toEqual([
     ["veg", true, true, false, false], ["eggetarian", true, true, true, false],

@@ -97,7 +97,7 @@ function addressesIn(messages: ModelMessage[]): string[] {
   });
 }
 
-export type Mask = (text: string) => string;
+type Mask = (text: string) => string;
 
 /** Removes contact details from text. IDs that tool calls need stay as they are. */
 export function maskFor(account: Pick<Account, "address" | "city">, messages: ModelMessage[] = []): Mask {
@@ -131,7 +131,7 @@ function pick(value: unknown, allowed: Allowed, mask: Mask): unknown {
 }
 
 /** A tool result as a model may see it. */
-export const toolResultFor = (name: string, ok: boolean, result: unknown, mask: Mask) =>
+const toolResultFor = (name: string, ok: boolean, result: unknown, mask: Mask) =>
   pick(result, ok ? (Object.hasOwn(TOOL_FIELDS, name) ? TOOL_FIELDS[name]! : {}) : ERROR_FIELDS, mask);
 
 const maskAll = (value: unknown, mask: Mask): unknown => {

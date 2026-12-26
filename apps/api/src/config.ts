@@ -7,7 +7,7 @@ const list = (text: string) => text.split(",").map((entry) => entry.trim()).filt
  * An IP address, or a range such as 10.1.0.0/16. Checked here because Fastify's own parser reads "1" as the
  * address 0.0.0.1, so an old setting that counted proxies would be accepted without a word.
  */
-export function isProxyAddress(entry: string): boolean {
+function isProxyAddress(entry: string): boolean {
   const [address = "", prefix, ...rest] = entry.split("/");
   const version = isIP(address);
   if (version === 0 || address.includes("%") || rest.length > 0) return false;

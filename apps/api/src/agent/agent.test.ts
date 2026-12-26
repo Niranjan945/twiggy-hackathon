@@ -7,11 +7,11 @@ import { MockLanguageModelV4 } from "ai/test";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { buildApp } from "../app.ts";
-import { NO_OFFERS } from "./answer.ts";
+import { NO_OFFERS } from "./answer-check.ts";
 import { candidatesFromEnv, type Candidate } from "./models.ts";
-import { readPlainWish } from "./plain.ts";
+import { readPlainWish } from "./search-without-ai.ts";
 import { operations } from "../operations.ts";
-import { classify, DEFAULT_CAPS, modelStep, type ModelCall, type SpendingCaps } from "./step.ts";
+import { classify, DEFAULT_CAPS, modelStep, type ModelCall, type SpendingCaps } from "./model-step.ts";
 import { instructionsFor, PROMPT_VERSION } from "./turn.ts";
 
 type Json = Record<string, any>;

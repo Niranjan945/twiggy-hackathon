@@ -20,11 +20,8 @@
     "db:import": "pnpm --filter @twiggy/db import-dataset",
     "db:validate": "pnpm --filter @twiggy/db validate",
     "eval:live": "pnpm --filter @twiggy/api eval:live",
-    "smoke": "pnpm --filter @twiggy/api smoke"
-  },
-  "dependencies": {
-    "@neon/config": "^1.18.2",
-    "@neon/env": "^2.1.31"
+    "smoke": "pnpm --filter @twiggy/api smoke",
+    "speed": "pnpm --filter @twiggy/api speed"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",

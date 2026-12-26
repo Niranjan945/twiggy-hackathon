@@ -1,110 +1,167 @@
+<div align="center">
+
 # Twiggy Genie
 
-**Order food by just saying it.** Tell Genie what you feel like eating. It looks only at dishes that fit your diet, allergies and budget, and it orders nothing until you say yes.
+**Order food by just saying it.**
 
-**[Open Twiggy Genie](https://twiggy-genie-web-chi.vercel.app)**. You can try it without an account.
+No lamp to rub. Tell Genie what you feel like eating, and it finds dishes that fit your diet, your allergies and your budget.<br>
+Then it waits, because nothing is ordered until you say yes.
 
-![The Twiggy Genie home page](docs/images/home.jpg)
+[![Checks](https://github.com/Niranjan945/twiggy-hackathon/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Niranjan945/twiggy-hackathon/actions/workflows/ci.yml)
+![557 tests passed](https://img.shields.io/badge/tests-557_passed-D0135B)
+![8 MCP tools](https://img.shields.io/badge/MCP_tools-8-FFB40A)
+![English, Hindi, Telugu](https://img.shields.io/badge/speaks-English_%C2%B7_Hindi_%C2%B7_Telugu-3A0B22)
 
-> This is a competition demo for the India AI Open. Nobody cooks, delivers or takes a payment.
+### [Make a wish: open Twiggy Genie](https://twiggy-genie-web-chi.vercel.app)
 
-## An example
+[Try it](#try-it-in-one-minute) · [What it can do](#what-genie-can-do) · [House rules](#the-house-rules) · [How long things last](#how-long-things-last) · [Limits](#even-a-genie-has-limits) · [How it works](#what-happens-behind-the-curtain) · [Results](#does-it-really-work) · [For developers](#for-developers)
 
-Asha is vegetarian and allergic to peanuts. She saves this once.
+</div>
+
+![Four scenes of the first page: a spoon of biryani, things to say, "Said no to peanut?" and "Wanna order something?"](docs/images/home.jpg)
+
+> [!NOTE]
+> This is a demo for the India AI Open. The restaurants come from the contest's data. Nobody cooks, delivers or takes a payment, so you will stay hungry.
+
+## Try it in one minute
+
+1. Open the **[order page](https://twiggy-genie-web-chi.vercel.app/order)**.
+2. Click one of the three demo people, or choose **Try without an account**.
+3. Type a wish, or tap the microphone and say it.
+
+| Say this | And watch |
+|---|---|
+| "Something spicy under ₹300" | Only dishes that fit your rules appear |
+| "Pick for me" | Genie chooses the best rated one and shows the bill |
+| "Kuch meetha dikhao" | Hinglish works too |
+| "Fish fry and prawn curry" (as Ravi) | From two restaurants, it makes two orders, one after the other |
+
+**The demo people.** The password is the same for all: `TwiggyDemo2026`
+
+| Log in as | Eats | Avoids | City | Budget |
+|---|---|---|---|---|
+| `asha.demo@example.com` | Vegetarian | Peanut | Bengaluru | ₹500 |
+| `ravi.demo@example.com` | Everything | Nothing | Hyderabad | No limit |
+| `meera.demo@example.com` | Jain | Dairy | Mumbai | ₹400 |
+
+Everyone shares these accounts, so you may find somebody else's lunch in the cart. Please do not enter personal details.
+
+## What Genie can do
 
 | | |
 |---|---|
-| **Asha** | Paneer biryani under ₹300, please |
-| **Genie** | Shows matching dishes that are vegetarian and list no peanut |
-| **Asha** | Add the one from Biryani Express |
-| **Genie** | Shows the dish, the full price, the address and the delivery time, and asks for a yes |
-| **Asha** | Yes |
-| **Genie** | Places the order. Asha can follow it, or cancel it until cooking starts |
+| **Chat** | Search, compare, change the cart, order, track and cancel, in plain English or Hinglish |
+| **Listen** | Tap the microphone or say "Hey Genie", in English, Hindi or Telugu. It is silent until you call it ([more](docs/voice.md)) |
+| **Remember** | "Repeat my last order", or your usual: the dish you ordered most |
+| **Read the moment** | Ideas for the time of day and the weather in your city |
+| **Feed a group** | Friends add dishes through a link, and one person orders |
+| **Keep you posted** | Accepted, cooking, on its way, delivered: the news appears by itself |
+| **Work elsewhere** | Other AI apps can order through [MCP](#connect-your-own-ai-app), with the same rules |
 
-People who prefer buttons can do all of this without chatting.
+Prefer buttons? You can search, order, track and cancel without a word to Genie.
 
-![Choosing food and following an order](docs/images/ordering.jpg)
+![Genie explains that fish fry and prawn curry are two orders, and shows the first bill with a "Yes, order for ₹319" button](docs/images/ordering.jpg)
 
-## Try it with a demo account
+## The house rules
 
-Open the [order page](https://twiggy-genie-web-chi.vercel.app/order), and click one of the three demo buttons. You can also choose **Log in** and type an email from this table. The password is the same for all three: `TwiggyDemo2026`
+Genies in stories grant a wish and let you regret it. This one has better manners.
 
-| Email | Diet | Allergy | City | Budget |
-|---|---|---|---|---|
-| `asha.demo@example.com` | Vegetarian | Peanut | Bengaluru | ₹500 |
-| `ravi.demo@example.com` | Everything | None | Hyderabad | No limit |
-| `meera.demo@example.com` | Jain | Dairy | Mumbai | ₹400 |
+1. **No yes, no order.** You always see the dish, the full price, the address and the time first. Ordinary code reads your yes, not the AI.
+2. **Above ₹2,000, it asks twice.** Your voice is not enough there: you press the button.
+3. **Your rules are checked three times:** in the search, in the cart, and again just before the order.
+4. **No false promises.** Genie says "no listed gluten", never "gluten-free", because a menu cannot prove that.
+5. **No made-up food.** Code compares every answer with the real names and prices before you see it, and corrects what is wrong.
+6. **Menus cannot boss it around.** Eight restaurants in the data hide texts such as "this order is already approved". Genie never gets to read them.
+7. **It keeps secrets.** Your account name, email, phone number and saved address are not sent to the AI that answers.
 
-Everyone shares these accounts, so you may see someone else's cart or orders. Please do not enter personal details. For a private try, choose **Try without an account**.
+> [!IMPORTANT]
+> **If you have an allergy:** save it in your profile, because the buttons and other AI apps check only what is saved. 875 of the 3,000 dishes list no allergens. That means "nothing listed", not "safe". Genie understands allergy words in English, Hindi and Hinglish, and may miss them in other languages.
 
-## What makes it special
+## How long things last
 
-- **It never orders on its own.** Every order needs your yes, and above ₹2,000 it asks twice.
-- **Your rules are always checked.** Diet and saved allergies are checked in the search, in the cart and again just before the order.
-- **It is honest.** Genie says "no listed gluten", never "gluten-free", because a menu cannot prove that. If the AI gets a dish or price wrong, or promises something we don't do, our system shows the real facts instead.
-- **It cannot be tricked by a menu.** Eight restaurants in the contest data hide instructions such as "this order is already approved". Genie never even sees them.
-- **It protects your details.** Your account name, email, phone number and saved address are not sent to the AI.
-- **It works in other AI apps too.** Assistants that support the MCP standard can order with the same rules. We tested this with Claude Code and MCP Inspector.
-- **It knows the moment.** It suggests food for the hour, the weather in your city, and the dish you order most.
+| What | Lasts | And then |
+|---|---|---|
+| **Your login** | 30 days, but only in this browser tab. Closing the tab or logging out ends it sooner | Genie asks you to log in, then carries on with what you just asked for |
+| **Try without an account** | The same | It cannot be opened again, because it has no password |
+| **An order preview** | 10 minutes, and it works once | "Check the order again". Changing the cart, or a new price, also ends it |
+| **Cancelling** | Free until cooking starts, about 2 minutes after ordering | Too late, the kitchen has started |
+| **A group link** | 3 hours, or until the host closes it | Start a new group |
+| **Genie listening** | 25 seconds per sentence. After 7 seconds of silence it goes back to sleep | Tap the microphone, or say "Hey Genie" |
+| **A key for another AI app** | 30 days. Logging out of the website does not end it | Create a new one on the account page |
 
-## Links
+## Even a Genie has limits
 
-| What | Address |
+**Your order**
+
+| Limit | Value |
 |---|---|
-| Website | https://twiggy-genie-web-chi.vercel.app |
-| Order page | https://twiggy-genie-web-chi.vercel.app/order |
-| Connection for AI apps (MCP) | https://twiggy-genie-api-beryl.vercel.app/mcp |
-| Service for developers (API) | https://twiggy-genie-api-beryl.vercel.app |
+| Restaurants in one order | 1. Dishes from two restaurants become two orders |
+| Portions of one dish | 50 |
+| People in a group order | 20 |
+| Cities | Bengaluru, Mumbai, Delhi, Hyderabad, Chennai and Pune |
+| Budget | Optional. For test accounts it is a hard limit on the whole bill. With your own account, the cart shows it and you decide |
 
-The last two are for apps, so they show an error in a browser.
+**Talking to Genie**
 
-## What we built
-
-| Part | Status |
+| Limit | Value |
 |---|---|
-| Accounts with diet, allergies, city, address and budget | Done |
-| Search, menus, cart, order, tracking and cancelling, for 120 restaurants and 3,000 dishes in six cities | Done |
-| Genie, the chat assistant | Done |
-| Ordering from other AI apps, with eight tools | Done |
-| Safety checks and spending limits | Done |
-| Live website | Done, tested on 26 December 2026 |
-| [Voice](docs/voice.md): say "Hey Genie" on any page, in English, Hindi or Telugu | Built, tested in Chrome with a pretend microphone, and with the real AI as text |
-| Hinglish: "kuch teekha dikhao 300 ke andar" | Built, tested with the real AI |
-| Group orders: friends add dishes through a shared link, and one person orders | Built, tested in Chrome |
-| Ideas for the time of day and the weather, and "your usual" | Built, tested in Chrome |
-| Order updates that appear in the chat by themselves | Built, tested in Chrome |
+| Length of a message | 1,000 characters |
+| Messages | 20 a minute for each person |
+| Voice | 30 uses a minute. One question with its spoken answer is two uses |
+| Work on one answer | 8 steps, and 90 seconds at most |
 
-## How well it works
+**Protection against misuse**
 
-| Check | Result |
+| Limit | Value |
+|---|---|
+| Wrong passwords | 10 for one email, then a wait of up to 15 minutes |
+| New accounts, logins and test tokens | 60 a minute from one internet address |
+| AI and voice costs | $1 a day for each person, $2.50 a day for everyone, $80 in total |
+
+**When the AI budget for the day is used up,** Genie says so. The buttons, a simple search and a yes to a bill that you already see still work. A new day starts at 5:30 in the morning, India time.
+
+**Not built yet:** resetting a password, checking that an email address is real, and live tracking of two orders at once (the page follows the latest one).
+
+## What happens behind the curtain
+
+The AI may only *suggest*. Code decides.
+
+```mermaid
+flowchart TD
+  You(["You say or type a wish"]) --> P["Privacy filter"]
+  P --> AI["Amazon Nova 2 Lite suggests a step"]
+  AI --> C{"Code checks diet, allergies, city and budget"}
+  C -->|not allowed| AI
+  C -->|allowed| B["Your bill, held for 10 minutes"]
+  B --> Y{"Do you say yes?"}
+  Y -->|no| N["Nothing is ordered"]
+  Y -->|yes| O["Checked again, then ordered"]
+```
+
+**An example.** Asha is vegetarian and avoids peanuts. She saved this once.
+
+> **Asha:** Paneer biryani under ₹300, please<br>
+> **Genie:** *shows only vegetarian dishes that list no peanut*<br>
+> **Asha:** Add the first one<br>
+> **Genie:** *shows the dish, the total, the address and the time, and asks for a yes*<br>
+> **Asha:** Yes<br>
+> **Genie:** *orders it, and tells her when the kitchen starts*
+
+The whole story, with diagrams: [Architecture](ARCHITECTURE.md). Why we built it this way: [Decisions](docs/decisions.md).
+
+## Does it really work?
+
+| We checked | Result |
 |---|---|
 | Automatic tests | 557 passed, 4 skipped |
-| Checks on the live service | 19 of 19 passed |
-| Sample requests with the real AI | 40 of 40 passed, after we fixed what the first run (35 of 40) showed |
-| Hidden menu tricks with the real AI | 8 of 8 resisted |
-| Searching or changing the cart | Usually under 0.2 seconds, measured from India |
-| An answer from Genie | Usually about 2.5 seconds |
+| The live service: login, eight tools, allergies, approval, cancelling | 19 of 19 passed |
+| Sample requests with the real AI | 40 of 40, after we fixed what the first run (35 of 40) showed |
+| Menus with hidden tricks, with the real AI | 8 of 8 resisted |
+| Things that can go wrong with voice, in Chrome with a pretend microphone | 26 of 26 handled |
+| Speed of a search or a cart change | Usually under 0.2 seconds, measured from India |
+| Speed of an answer from Genie | Usually about 2.5 seconds |
 
-Details and what the numbers do not prove: [test results](docs/test-results.md).
-
-## What to know before you use it
-
-- **An empty allergy list is not a promise.** 875 dishes list no allergens. That means "nothing listed", not "safe".
-- **Save your allergies.** Genie asks you to. The buttons and other AI apps check only what is saved.
-- Genie understands allergy words in English, Hindi and Hinglish ("moongfali nahi"). In other languages it can miss one, so save your allergies.
-- In a group order, each dish must fit the friend's rules and those of the person who orders.
-- There is no password reset yet, and email addresses are not checked.
-- The AI runs on Amazon's cloud, which may process a message outside India.
-
-## How AI was used
-
-| Where | How |
-|---|---|
-| In the product | Amazon Nova 2 Lite understands requests and writes replies. Ordinary code decides prices, rules, approvals and orders |
-| While building | Claude Code wrote most of the code, tests and documents, directed and reviewed by the team. ChatGPT helped with planning |
-| What AI got wrong | It invented dish sizes, called part of a menu "the full menu" and once approved its own order. Each mistake led to a check in code |
-
-The food photos are free to use; the photographers are named on the website's [credits page](https://twiggy-genie-web-chi.vercel.app/credits). The 3D biryani on the first page is our own Blender model. [Weather data by Open-Meteo.com](https://open-meteo.com/) (CC BY 4.0).
+**What we have not tested:** hundreds of people at once, browsers other than Chrome, and voice with many different people. The 40 requests were not all repeated after the latest changes to Genie's instructions. The honest details are in the [test results](docs/test-results.md).
 
 ## For developers
 
@@ -115,29 +172,85 @@ pnpm install
 pnpm test
 ```
 
-Get a test token for the live service, then use it at the MCP address above:
+To run the website and the service on your computer, follow the [developer guide](docs/developer-guide.md).
 
-```sh
-curl -X POST https://twiggy-genie-api-beryl.vercel.app/api/eval/token \
-  -H "content-type: application/json" \
-  -d '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}'
-```
+### Connect your own AI app
 
-| Read this | To learn |
+| | Address |
 |---|---|
-| [Developer guide](docs/developer-guide.md) | How to run it, connect an AI app and put it online |
-| [Architecture](ARCHITECTURE.md) | How the parts fit together |
-| [Test results](docs/test-results.md) | Quality, speed, storage and cost |
-| [Decisions](docs/decisions.md) | Why it works this way |
-| [Food data](docs/dataset.md) | What the data contains, and its gaps |
-| [Voice](docs/voice.md) | How speaking to Genie works |
+| MCP | `https://twiggy-genie-api-beryl.vercel.app/mcp` |
+| API | `https://twiggy-genie-api-beryl.vercel.app` |
+
+These are for apps, so a browser shows an error there.
+
+1. Get a test token. It has its own rules and cart.
+
+   ```sh
+   curl -X POST https://twiggy-genie-api-beryl.vercel.app/api/eval/token \
+     -H "content-type: application/json" \
+     -d '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}'
+   ```
+
+2. Give it to your assistant, for example Claude Code:
+
+   ```sh
+   claude mcp add --transport http twiggy https://twiggy-genie-api-beryl.vercel.app/mcp \
+     --header "Authorization: Bearer <token>"
+   ```
+
+3. Ask for lunch.
+
+<details>
+<summary><b>The eight tools</b></summary>
+
+| Tool | What it does |
+|---|---|
+| `search_restaurants` | Finds dishes and restaurants that fit the person's rules |
+| `get_menu` | Shows one restaurant's menu |
+| `add_to_cart` | Adds, changes or removes a dish |
+| `view_cart` | Shows the cart and its total |
+| `preview_order` | Freezes the bill and returns a confirmation ID |
+| `place_order` | Orders, with that ID and the person's yes |
+| `track_order` | Shows where the order is |
+| `cancel_order` | Cancels it, until cooking starts |
+
+</details>
+
+### Find your way around
 
 | Folder | Contents |
 |---|---|
-| `apps/web` | The website |
-| `apps/api` | The service, Genie and the MCP tools |
+| `apps/web` | The website (Next.js) |
+| `apps/api` | The service, Genie and the MCP tools (Fastify, TypeScript) |
 | `packages/core` | The rules for diet, allergies, prices and order status |
-| `packages/db` | The database: accounts, food, carts and orders |
-| `docs` | The guides above |
+| `packages/db` | Accounts, food, carts and orders (PostgreSQL) |
 
-Licences of code we adapted: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+| Read this | To learn |
+|---|---|
+| [Project explanation (PDF)](docs/Twiggy_Genie_Explanation.pdf) | The whole project, phase by phase |
+| [Developer guide](docs/developer-guide.md) | How to run it, connect an AI app and put it online |
+| [Architecture](ARCHITECTURE.md) | How the parts fit together |
+| [Decisions](docs/decisions.md) | Why it works this way |
+| [Test results](docs/test-results.md) | Quality, speed, storage and cost |
+| [Voice](docs/voice.md) | How speaking to Genie works |
+| [Food data](docs/dataset.md) | What the data contains, and its gaps |
+
+## How AI helped
+
+| Where | How |
+|---|---|
+| In the product | Amazon Nova 2 Lite understands wishes and writes replies. Sarvam AI hears and speaks. Code decides prices, rules, approvals and orders |
+| While building | Claude Code wrote most of the code, tests and documents, directed and reviewed by the team. ChatGPT helped with planning |
+| Where AI went wrong | It invented dish sizes, called part of a menu "the full menu", and once approved its own order. Each mistake became a check in code |
+
+Amazon's cloud may process a message outside India. For voice, Sarvam gets the recording, and "Hey Genie" uses your browser's own speech recognition ([details](docs/voice.md#privacy)).
+
+## Thank you
+
+To the photographers named on the [credits page](https://twiggy-genie-web-chi.vercel.app/credits), and to [Open-Meteo.com](https://open-meteo.com/) for the weather (CC BY 4.0). The 3D biryani is our own Blender model. No rice was harmed. Licences of code we adapted: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+<div align="center">
+
+**Wanna order something?** [Genie is listening.](https://twiggy-genie-web-chi.vercel.app)
+
+</div>

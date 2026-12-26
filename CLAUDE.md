@@ -4,7 +4,7 @@ AI food-ordering agent for the India AI Open competition (public rules page, rea
 
 ## Current phase
 
-Milestone 1 is merged. The ordering API, `/mcp`, dataset evaluations, chat agent (`apps/api/src/agent`, tested only with a mock model) and web page are built and tested locally; nothing is deployed and Neon has no tables yet. Next steps: `06_TIMELINE.md`. Migrating or importing into Neon needs the team's approval each time. The team approved local development of the ordering features on 23 Dec 2026. Deploying, merging and paid services still need approval. Voice is mandatory but comes after the text and MCP flow works.
+The ordering API, `/mcp`, evaluations, chat agent (tested with real Nova 2 Lite) and web page are on `main`; the API and website deploy to two Vercel projects (TD-61). Neon is migrated, imported and has its restricted login: do not repeat those steps. Any change to Neon needs the team's approval each time. The team approved local development of the ordering features on 23 Dec 2026. Deploying, merging and paid services still need approval. Voice is an optional bonus and is not built (TD-60).
 
 ## Never change (competition contract)
 
@@ -19,6 +19,9 @@ Milestone 1 is merged. The ordering API, `/mcp`, dataset evaluations, chat agent
 - Models propose tool calls; backend code decides. Never trust a model's claim of success.
 - Text ordering and MCP come before voice (TD-27).
 - AI providers: Bedrock Nova 2 Lite primary, Groq `openai/gpt-oss-120b` text fallback, Sarvam for STT/TTS (see `AI_PROVIDER_ARCHITECTURE.md`). Provider SDKs are imported only inside adapters.
+- A model sees only what `outbound()` in `agent/privacy.ts` returns (TD-55). A new tool field must be added there on purpose. Never log prompts or answers.
+- Never call a dish free of an allergen or safe: say "no listed gluten" (`agent/wording.ts`). Store and compare times in UTC, show them in India time (TD-58).
+- Never search for food without an allergen that is not saved: the cart and order check only the saved profile, so ask the user to save it (TD-59). Patterns in `policy/exclusions.ts` must stay fast on repeated words.
 - Failover is per model step; tools run only after a complete, validated step and are recorded with idempotency keys (`AI_FAILOVER_STRATEGY.md`). Never retry auth/config errors in a loop. Never pretend voice works when it doesn't.
 - Money in integer paise. PostgreSQL transactions for cart/order operations. Money amounts stay within `MAX_PAISE`.
 - Change carts only with `changeCart` and create orders only with `placeOrder` (`packages/db/src/orders.ts`). Both the preview and `placeOrder` check diet and allergens, with `safetyProblem` (`packages/core/src/policy`). `packages/db/drizzle/0001_order_integrity.sql` and the function in `0002_snapshot_totals.sql` protect orders; they are hand-written, so never regenerate them. Never edit an applied migration (TD-33, TD-34). Validate offers with `parseOffer` before inserting them (TD-30, TD-31).

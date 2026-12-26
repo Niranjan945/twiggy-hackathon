@@ -7,7 +7,9 @@
     "dev": "node --env-file-if-exists=../../.env --env-file-if-exists=../../.env.local --watch src/server.ts",
     "start": "node --env-file-if-exists=../../.env --env-file-if-exists=../../.env.local src/server.ts",
     "typecheck": "tsc -p .",
-    "eval:live": "node --env-file-if-exists=../../.env evals/live.ts"
+    "build:vercel": "node scripts/build-vercel.ts",
+    "eval:live": "node --env-file-if-exists=../../.env evals/live.ts",
+    "smoke": "node evals/smoke.ts"
   },
   "dependencies": {
     "@ai-sdk/amazon-bedrock": "5.0.171",
@@ -24,6 +26,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@modelcontextprotocol/client": "2.6.0"
+    "@modelcontextprotocol/client": "2.6.0",
+    "esbuild": "0.28.2"
   }
 }

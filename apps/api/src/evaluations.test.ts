@@ -141,11 +141,11 @@ describe.skipIf(!datasetAvailable)("evaluations on the real dataset", () => {
       expect((await fetch(`${origin}/api/cuisines`)).status).toBe(401);
     });
 
-    it("'gluten free' counts as met only if the profile enforces it", async () => {
+    it("'gluten free' is searched only if the profile enforces it", async () => {
       const enforced = await (await signIn({ diet: "jain", allergens: ["gluten"], city: "Pune" }))("search_restaurants", { query: "jain gluten free" });
       expect(enforced.exact_match).toBe(true);
       checkOffers(enforced, person({ diet: "jain", allergens: ["gluten"], city: "Pune" }));
-      expect((await (await signIn({ diet: "jain", city: "Pune" }))("search_restaurants", { query: "jain gluten free" })).exact_match).toBe(false);
+      expect((await (await signIn({ diet: "jain", city: "Pune" }))("search_restaurants", { query: "jain gluten free" })).error).toMatchObject({ code: "allergen_not_saved", allergens: ["gluten"] });
     });
 
     it("a menu can be asked for by the restaurant's exact name, in the user's own city", async () => {

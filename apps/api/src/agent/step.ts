@@ -1,7 +1,8 @@
-import { recordUsage, spending, type Db } from "@twiggy/db";
+import { recordUsage, spending, type Account, type Db } from "@twiggy/db";
 import { APICallError, generateText, tool, type ModelMessage } from "ai";
 import { operations } from "../operations.ts";
 import type { Candidate } from "./models.ts";
+import { outbound } from "./privacy.ts";
 
 const STEP_TIMEOUT_MS = 30_000;
 const RETRY_WAIT_CAP_MS = 2_000;
@@ -52,13 +53,16 @@ const tools = Object.fromEntries(Object.entries(operations).map(([name, o]) => [
  * trying again or moving to the next provider is always safe.
  */
 export async function modelStep(options: {
-  db: Db; userId: string; candidates: Candidate[]; caps: SpendingCaps; instructions: string; messages: ModelMessage[];
+  db: Db; account: Account; candidates: Candidate[]; caps: SpendingCaps; instructions: string;
+  /** The originals. Only outbound() decides what a provider sees of them. */
+  messages: ModelMessage[];
   /** Providers with a login or settings problem, or that did not answer in time. Skipped for the rest of the turn; the next turn starts with none. */
   skip: Set<string>;
   textOnly: boolean; signal: AbortSignal; onModelCall: (call: ModelCall) => void;
 }) {
-  const { db, userId, candidates, caps, skip, signal } = options;
+  const { db, account: { userId }, candidates, caps, skip, signal } = options;
   if (candidates.length === 0) throw new AgentUnavailable("not_configured");
+  const request = outbound(options.account, options);
   let attempts = 0;
   for (const candidate of candidates) {
     for (let retry = 0; retry < 2 && attempts < 3 && !skip.has(candidate.provider); retry++) {
@@ -70,7 +74,7 @@ export async function modelStep(options: {
       const usage = { userId, provider: candidate.provider, model: candidate.modelId };
       try {
         const result = await generateText({
-          model: candidate.model, instructions: options.instructions, messages: options.messages, tools,
+          model: candidate.model, instructions: request.instructions, messages: request.messages, tools,
           toolChoice: options.textOnly ? "none" : "auto", maxOutputTokens: 800, temperature: 0, maxRetries: 0,
           abortSignal: AbortSignal.any([signal, AbortSignal.timeout(STEP_TIMEOUT_MS)]),
         });

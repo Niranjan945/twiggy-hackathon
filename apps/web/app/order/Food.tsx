@@ -5,7 +5,7 @@ import { Food, plain, rupees, Spice, VegMark } from "../ui";
 
 export type Filters = { query: string; cuisine: string; spice: "" | "mild" | "hot"; sort: "best" | "price" | "fastest" };
 export const NO_FILTERS: Filters = { query: "", cuisine: "", spice: "", sort: "best" };
-export type View = { kind: "results"; by: "you" | "genie"; results: SearchResult } | { kind: "menu"; menu: Menu };
+export type View = { kind: "results"; by: "you" | "genie"; results: SearchResult } | { kind: "menu"; menu: Menu } | { kind: "refused" };
 export type Choose = (dish: Dish, quantity: number) => void;
 
 export function FoodPanel({ view, filters, cuisines, loading, cart, busy, said, city, onFilter, onMenu, onBack, onChoose, onRetry }: {
@@ -31,11 +31,12 @@ export function FoodPanel({ view, filters, cuisines, loading, cart, busy, said, 
       </section>
     );
   }
-  const results = view?.results;
+  const results = view?.kind === "results" ? view.results : undefined;
+  const refused = view?.kind === "refused";
   const chosen = <K extends keyof Filters>(key: K, value: Filters[K]) => onFilter({ ...filters, [key]: value });
   return (
     <section className="kitchen" ref={top} aria-label="Food" aria-busy={loading}>
-      {said && view?.by === "genie" && <p className="said"><strong>Genie</strong> {said}</p>}
+      {said && view?.kind === "results" && view.by === "genie" && <p className="said"><strong>Genie</strong> {said}</p>}
       <form className="search" role="search" onSubmit={(e) => { e.preventDefault(); onFilter({ ...filters, query: query.trim(), cuisine: "" }); }}>
         <input type="search" aria-label="Search dishes and restaurants" placeholder="Search a dish or restaurant" value={query} maxLength={100} onChange={(e) => setQuery(e.target.value)} />
         <button>Search</button>
@@ -44,19 +45,20 @@ export function FoodPanel({ view, filters, cuisines, loading, cart, busy, said, 
         {cuisines.map(({ cuisine, restaurants }) => <li key={cuisine}><button aria-pressed={filters.cuisine === cuisine} title={`${restaurants} open`} onClick={() => onFilter({ ...filters, query: "", cuisine: filters.cuisine === cuisine ? "" : cuisine })}><Food name={COVER[cuisine] ?? ""} />{cuisine}</button></li>)}
       </ul>
       <div className="bar">
-        <h1>{view?.by === "genie" ? "Genie’s picks" : filters.cuisine || (filters.query ? `“${filters.query}”` : `Best in ${city}`)}</h1>
-        {view?.by === "genie" ? <button className="link" onClick={() => onFilter(NO_FILTERS)}>See all food</button> : <>
+        <h1>{view?.kind === "results" && view.by === "genie" ? "Genie’s picks" : filters.cuisine || (filters.query ? `“${filters.query}”` : `Best in ${city}`)}</h1>
+        {view?.kind === "results" && view.by === "genie" ? <button className="link" onClick={() => onFilter(NO_FILTERS)}>See all food</button> : <>
         <label>Spice<select value={filters.spice} onChange={(e) => chosen("spice", e.target.value as Filters["spice"])}><option value="">Any</option><option value="mild">Mild</option><option value="hot">Spicy</option></select></label>
         <label>Sort<select value={filters.sort} onChange={(e) => chosen("sort", e.target.value as Filters["sort"])}><option value="best">Top rated</option><option value="price">Lowest price</option><option value="fastest">Fastest</option></select></label></>}
       </div>
       {!results && loading && <div className="dishes ghost" aria-hidden="true">{[1, 2, 3, 4, 5, 6].map((n) => <i key={n} />)}</div>}
-      {!results && !loading && <Empty title="The menu didn’t load"><button className="button" onClick={onRetry}>Try again</button></Empty>}
+      {refused && !loading && <Empty title="Save this allergen first">Genie only checks allergens in your saved rules. Add it with the button at the top of the page, then search again.<button className="button" onClick={() => onFilter(NO_FILTERS)}>Clear search</button></Empty>}
+      {!results && !refused && !loading && <Empty title="The menu didn’t load"><button className="button" onClick={onRetry}>Try again</button></Empty>}
       {results && !results.exact_match && <p className="note">
         {results.closed_matches.length > 0 ? `${results.closed_matches.slice(0, 3).join(", ")} ${results.closed_matches.length === 1 ? "matches but is" : "match but are"} closed right now.` : "Nothing matches that exactly within your rules."}
         {results.restaurants.length > 0 && " These come close."}
       </p>}
       {results?.restaurants.length === 0 && <Empty title="No dishes to show">{results.available_cuisines.length > 0 ? "Try a cuisine above, or clear the search." : "Nothing open near you fits your rules. A higher budget or fewer limits may help."}
-        {(filters.query || filters.cuisine || filters.spice || view?.by === "genie") && <button className="button" onClick={() => onFilter(NO_FILTERS)}>Clear search</button>}</Empty>}
+        {(filters.query || filters.cuisine || filters.spice || view?.kind === "results" && view.by === "genie") && <button className="button" onClick={() => onFilter(NO_FILTERS)}>Clear search</button>}</Empty>}
       {results?.restaurants.map((r) => (
         <article key={r.restaurant_id}>
           <header><h2>{r.name}</h2><p>{r.cuisine} · rated {r.rating}</p><button onClick={() => onMenu(r.restaurant_id)} aria-label={`Full menu of ${r.name}`}>Full menu</button></header>

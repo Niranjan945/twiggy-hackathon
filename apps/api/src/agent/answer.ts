@@ -1,4 +1,6 @@
+import { ORDER_STATUSES } from "@twiggy/core/orders";
 import type { ModelMessage } from "ai";
+import { saidUnlisted, sayListed } from "./wording.ts";
 
 /**
  * Models rewrite what tools return, and get it wrong: 14 of 22 dishes shown as "the menu", a dish in a size the
@@ -7,7 +9,7 @@ import type { ModelMessage } from "ai";
  * wrong claim in other words can still pass. Carts and orders never depend on any of this.
  */
 type Json = Record<string, any>;
-export type Problem = "unknown_dish" | "wrong_price" | "invented_offer" | "wrong_availability" | "wrong_total" | "not_complete" | "asked_for_order_id" | "cut_short";
+export type Problem = "unknown_dish" | "wrong_price" | "invented_offer" | "wrong_availability" | "wrong_total" | "wrong_allergen" | "wrong_status" | "not_complete" | "asked_for_order_id" | "cut_short";
 export type ToolOutcome = { name: string; ok: boolean; result: Json };
 
 /** More dishes than this in one answer is a menu, and menus come from the server. The instructions name the same number. */
@@ -37,6 +39,8 @@ export type Facts = {
   /** Names, with the ID when a tool gave one. */
   restaurants: Map<string, string | undefined>;
   closed: Set<string>;
+  /** The allergens listed for each dish name, in lower case. */
+  allergens: Map<string, Set<string>>;
   said: string;
   /** Amounts the person mentioned, and their saved budget. */
   limits: Set<number>;
@@ -45,7 +49,7 @@ export type Facts = {
 const AMOUNTS = new Set(["total", "subtotal", "fees", "discount", "limit", "over_by", "line_price"]);
 
 export function factsFrom(messages: ModelMessage[], budgetPaise: number | null): Facts {
-  const facts: Facts = { prices: new Map(), at: new Map(), amounts: new Set([0, HIGH_VALUE_RUPEES]), totals: new Set(), restaurants: new Map(), closed: new Set(), said: "", limits: new Set(budgetPaise === null ? [] : [budgetPaise / 100]) };
+  const facts: Facts = { prices: new Map(), at: new Map(), amounts: new Set([0, HIGH_VALUE_RUPEES]), totals: new Set(), restaurants: new Map(), closed: new Set(), allergens: new Map(), said: "", limits: new Set(budgetPaise === null ? [] : [budgetPaise / 100]) };
   const dish = (name: string, price: unknown, seller: string | undefined) => {
     const local = seller === undefined ? [] : [facts.at.get(seller) ?? facts.at.set(seller, new Map()).get(seller)!];
     for (const prices of [facts.prices, ...local]) {
@@ -59,6 +63,10 @@ export function factsFrom(messages: ModelMessage[], budgetPaise: number | null):
     if (Array.isArray(value)) return value.forEach((inner) => read(inner, seller));
     if (value === null || typeof value !== "object") return;
     const found = value as Json;
+    if (typeof found.name === "string" && Array.isArray(found.listed_allergens)) {
+      const name = found.name.toLowerCase();
+      facts.allergens.set(name, new Set([...(facts.allergens.get(name) ?? []), ...found.listed_allergens]));
+    }
     if (typeof found.name === "string" && "dish_id" in found) dish(found.name, found.price ?? found.unit_price, seller);
     else if (typeof found.name === "string" && "restaurant_id" in found) {
       restaurant(found.name, found.restaurant_id);
@@ -189,9 +197,36 @@ export function findProblems(answer: string, facts: Facts, readDishes: ReadDishe
       if (!isPrice && !(isTotal && (priced.length === 0 || NOT_A_PRICE.test(near)))) problems.add("wrong_price");
     }
   }
+  // "No listed dairy" about a dish that lists dairy. Dishes with the same name may differ, and then the lists are shown.
+  const lists = (m: Mention, allergen: string) => [...facts.allergens].some(([name, listed]) => (name === m.name || (!m.size && splitName(name).base === m.base.toLowerCase())) && listed.has(allergen));
+  for (const line of text.split("\n")) {
+    const claimed = saidUnlisted(line);
+    if (claimed.length === 0) continue;
+    const inLine = readDishes(line);
+    if ((inLine.length > 0 ? inLine : readDishes(text)).some((m) => claimed.some((a) => lists(m, a)))) problems.add("wrong_allergen");
+  }
   // No tool returns offers yet, so any that the person did not bring up is invented, and there is nowhere to enter a code.
   if (USES_CODE.test(text) || [...text.matchAll(OFFER)].some(([offer]) => !facts.said.includes(offer.toLowerCase()))) problems.add("invented_offer");
   return [...problems];
+}
+
+/** What an answer may say only from this status on. Nova said "it's on its way" about orders that were just placed (26 Dec 2026). */
+const PROGRESS: [RegExp, (typeof ORDER_STATUSES)[number]][] = [
+  [/\b(accepted|confirmed) by the restaurant\b|\brestaurant (has |have )?(already )?(accepted|confirmed)\b/i, "ACCEPTED"],
+  [/\b(started|begun|began|busy) (on |to )?(prepar|cook|mak)|\b(is|are|being|now|currently|already) (now |already |currently |being )*(prepar(ing|ed)|cook(ing|ed))\b/i, "PREPARING"],
+  [/\b(on (its|the|their) way|out for delivery|picked up|left the restaurant)\b/i, "OUT_FOR_DELIVERY"],
+  [/\b(has|have|was|were|been|is|are) (now |already |just |been )*(delivered|arrived)\b/i, "DELIVERED"],
+];
+/** Before such a word, the sentence is about later, or says that it has not happened. */
+const NOT_NOW = /\b(not|never|no longer|before|until|till|once|when|while|if|unless|after|will|would|should|can|could|may|might|soon)\b|n['’]t\b/i;
+
+/** Whether the answer says that an order is further along, or still going, when it is not. English only. */
+export function claimsProgress(answer: string, status: string): boolean {
+  const reached = ORDER_STATUSES.findIndex((s) => s === status);
+  return plainText(answer).split(/[.!?;,\n]|\b(?:but|and|so)\b/i).some((part) => PROGRESS.some(([words, from]) => {
+    const said = words.exec(part);
+    return said !== null && !NOT_NOW.test(part.slice(0, said.index)) && reached < ORDER_STATUSES.indexOf(from);
+  }));
 }
 
 const rupees = (amount: number) => `₹${amount.toLocaleString("en-IN")}`;
@@ -282,10 +317,13 @@ export async function checkAnswer(input: {
 }
 
 async function groundedAnswer(input: Parameters<typeof checkAnswer>[0]): Promise<Answer> {
-  const { text, facts, readDishes, outcomes, earlier } = input;
+  const { facts, readDishes, outcomes, earlier } = input;
+  const text = sayListed(input.text);
   const last = outcomes.at(-1);
   const only = outcomes.length === 1 && last!.name === "get_menu" && last!.ok ? last!.result.name as string : undefined;
   const problems = [...findProblems(text, facts, readDishes, only), ...(input.cutShort ? ["cut_short" as const] : [])];
+  const order = outcomes.findLast((o) => o.ok && ABOUT_ORDER.has(o.name))?.result;
+  if (order && claimsProgress(text, order.status)) problems.push("wrong_status");
   const mentions = new Set(readDishes(plainText(text)).map((m) => m.name));
   // Rows count too: a menu can have several dishes with the same name.
   const named = (menu: Json) => {
@@ -331,6 +369,10 @@ async function groundedAnswer(input: Parameters<typeof checkAnswer>[0]): Promise
     if (!read || named(read) === 0 || named(read) >= read.dishes.length) return { text, saved: text, problems };
     const partly = `${text}\n\nThat is only part of the menu: ${read.name} has ${count(read.dishes.length)} for you. Ask for the menu to see them all.`;
     return { text: partly, saved: partly, problems };
+  }
+  if (order && problems.includes("wrong_status")) {
+    const facts = `${resultText({ name: "track_order", ok: true, result: order })}\nOrder number: ${order.order_id}${order.can_cancel ? "\nYou can still cancel it." : ""}`;
+    return { text: facts, saved: facts, problems };
   }
   const own = last?.ok ? resultText(last) : null;
   const replacement = problems.includes("invented_offer") ? [NO_OFFERS, ...(own ? [own] : [])].join("\n\n") : own ?? UNCHECKED;

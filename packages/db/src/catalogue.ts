@@ -1,5 +1,5 @@
 import { centreOf, deliveryMinutes, travelMinutes, type Place } from "@twiggy/core/orders";
-import { parseAllergen, safetyProblem } from "@twiggy/core/policy";
+import { readExclusions, safetyProblem } from "@twiggy/core/policy";
 import { and, asc, eq, or, sql } from "drizzle-orm";
 import { hardBudget, type Account } from "./accounts.ts";
 import type { Db } from "./dataset.ts";
@@ -64,6 +64,11 @@ export async function dishNames(db: Db): Promise<string[]> {
  */
 export async function searchRestaurants(db: Db, account: Account, search: Search) {
   const { restaurant: r, dish: d } = schema;
+  // "No dairy" is a safety rule, not a search word. Only the saved profile is enforced from the cart to the order, so
+  // showing filtered dishes for an allergen that is not saved would promise something nobody checks later (TD-59).
+  const excluded = [search.query, search.cuisine].map((text) => readExclusions(text ?? ""));
+  const unsaved = [...new Set(excluded.flatMap((e) => e.allergens))].filter((a) => !account.allergens.includes(a));
+  if (unsaved.length > 0) throw new OrderingError("allergen_not_saved", { allergens: unsaved });
   const [place, food] = await Promise.all([deliveryPlace(db, account), foodWords(db)]);
   const rows = await db.select({
     restaurantId: r.id, restaurant: r.name, cuisine: r.cuisine, restaurantRating: r.rating, lat: r.lat, lng: r.lng, isOpen: r.isOpen,
@@ -83,10 +88,8 @@ export async function searchRestaurants(db: Db, account: Account, search: Search
       && row.rating >= (search.minRating ?? 0) && (!search.vegOnly || row.vegType === "veg")
       && (cuisine === undefined || row.cuisine.toLowerCase() === cuisine));
 
-  // "Gluten free" names no dish. Skipped only if the profile already enforces it: otherwise it must not look like a match.
-  const text = `${search.query ?? ""} ${cuisine === undefined ? asked ?? "" : ""}`
-    .replace(/([a-z]+(?: nut)?)[ -]free\b/gi, (all, word: string) => (parseAllergen(word)?.every((a) => account.allergens.includes(a)) ? "" : all));
-  const wanted = searchWords(text);
+  // The profile enforces every exclusion that was named, so those words need no match.
+  const wanted = searchWords(`${excluded[0]!.rest} ${cuisine === undefined ? excluded[1]!.rest : ""}`);
   const found = allowed.map((row) => {
     const dishText = new Set(words(`${row.name} ${row.cuisine}`));
     const seller = new Set(words(row.restaurant));

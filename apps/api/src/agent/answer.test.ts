@@ -1,7 +1,7 @@
 // The mistakes that real models made on 25 Dec 2026, with invented dishes and prices of the same shape.
 import type { ModelMessage } from "ai";
 import { expect, it } from "vitest";
-import { checkAnswer, dishReader, factsFrom, findProblems, menuText, UNCHECKED, type ToolOutcome } from "./answer.ts";
+import { checkAnswer, claimsProgress, dishReader, factsFrom, findProblems, menuText, UNCHECKED, type ToolOutcome } from "./answer.ts";
 
 type Json = Record<string, any>;
 const dish = (id: number, name: string, price: number, over: Json = {}) => ({ dish_id: `D${id}`, name, price, price_paise: price * 100, rating: 4, veg_type: "veg", spice_level: 2, listed_allergens: ["dairy"], ...over });
@@ -181,4 +181,47 @@ it("reads the menu again when an old one is listed later, and does not trust an 
   const cut = await check("Try the Dal Makhani at ₹190 or the", { asked: "What is good there?", cutShort: true });
   expect(cut.problems).toEqual(["cut_short"]);
   expectWholeMenu(cut.text);
+});
+
+it("never shows or stores that a dish is free of an allergen, and shows the lists when a claim is wrong", async () => {
+  const search = { ...SEARCH, restaurants: [{ ...SEARCH.restaurants[0]!, dishes: [dish(40, "Jeera Rice", 120, { listed_allergens: [], delivery_minutes: 20 }), dish(41, "Dal Makhani", 190, { listed_allergens: ["dairy", "gluten"], delivery_minutes: 25 })] }] };
+  const over = { asked: "gluten free food", messages: [user("gluten free food"), tool("search_restaurants", search)], outcomes: [outcome("search_restaurants", search)] };
+  const right = await check("Jeera Rice for ₹120 is gluten-free.", over);
+  expect(right).toEqual({ text: "Jeera Rice for ₹120 is shown with no listed gluten.", saved: "Jeera Rice for ₹120 is shown with no listed gluten.", problems: [] });
+  for (const text of ["Dal Makhani for ₹190 is dairy-free.", "Dal Makhani for ₹190 has no listed gluten.", "These are gluten-free:\n- Jeera Rice ₹120\n- Dal Makhani ₹190"]) {
+    const wrong = await check(text, over);
+    expect(wrong.problems).toEqual(["wrong_allergen"]);
+    expect(wrong.text).toContain("- Dal Makhani: ₹190, rated 4, spice 2 of 5, contains dairy, gluten, 25 min");
+    expect(wrong.text).not.toMatch(/gluten-free|dairy-free|no listed/);
+  }
+  expect((await check("Jeera Rice for ₹120 has no listed dairy.\nDal Makhani for ₹190 contains dairy.", over)).problems).toEqual([]);
+});
+
+it("never says that an order is further along than it is", async () => {
+  const placed = { order_id: "o-1", status: "PLACED", restaurant: "Tandoor Lane 9", items: [{ dish_id: "D8", name: "Jeera Rice", quantity: 1, unit_price: 120 }], total: 120, can_cancel: true, minutes_until_delivery: 47 };
+  const say = (text: string, over: Json = {}, name = "place_order") => check(text, { asked: "yes", messages: [user("yes"), tool(name, { ...placed, ...over })], outcomes: [outcome(name, { ...placed, ...over })] });
+  // Word for word from the run with Nova, with other dishes.
+  for (const text of [
+    "Your order has been placed! You can cancel this order if needed, but the restaurant has started preparing your food.",
+    "Your order is placed! Total: ₹120. You can cancel this order if needed, but it’s on its way!",
+    "Your order is placed! The Jeera Rice from Tandoor Lane 9 is on its way to Central Pune and will arrive in about 47 minutes.",
+  ]) {
+    const answer = await say(text);
+    expect(answer.problems, text).toEqual(["wrong_status"]);
+    expect(answer.text).toBe("Your order from Tandoor Lane 9 is placed.\n- 1 x Jeera Rice: ₹120\nTotal: ₹120\nAbout 47 minutes until delivery.\nOrder number: o-1\nYou can still cancel it.");
+    expect(answer.saved).toBe(answer.text);
+  }
+  // True or about later: the model's words stay.
+  for (const text of [
+    "Your order is placed and will arrive in about 47 minutes. You can cancel it before the restaurant starts cooking.", "You can cancel this order, as it hasn't started cooking yet.",
+    "You can cancel until it is on its way.", "I will tell you once it is out for delivery.", "It will be delivered to Central Pune in about 47 minutes.", "Your order has been placed successfully! It is not being prepared yet.",
+  ]) expect(await say(text), text).toMatchObject({ text, problems: [] });
+  expect(await say("It is on its way!", { status: "OUT_FOR_DELIVERY", can_cancel: false }, "track_order")).toMatchObject({ text: "It is on its way!", problems: [] });
+  expect((await say("Cancelled. It was already on its way.", { status: "CANCELLED", can_cancel: false, minutes_until_delivery: null }, "cancel_order")).text).toContain("is cancelled.");
+});
+
+it("knows from which status on each claim is true", () => {
+  const claims = { ACCEPTED: "The restaurant has accepted your order.", PREPARING: "Your food is being prepared.", OUT_FOR_DELIVERY: "It is out for delivery.", DELIVERED: "Your order has been delivered." };
+  const statuses = ["PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED"];
+  for (const [from, text] of Object.entries(claims)) for (const status of statuses) expect(claimsProgress(text, status), `${status}: ${text}`).toBe(statuses.indexOf(status) < statuses.indexOf(from));
 });

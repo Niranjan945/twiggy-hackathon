@@ -2,11 +2,13 @@
 
 An AI food-ordering agent for the India AI Open. Genie finds food that fits a person's diet, allergies and budget, and orders only after explicit approval. The same commerce rules will serve the web app and external AI clients through MCP.
 
+This is a competition demo, not a real food service: nobody cooks, delivers or takes a payment.
+
 How it is built: [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## Status
 
-Checked on 25 December 2026. Nothing is deployed yet.
+Checked on 26 December 2026. Nothing is deployed yet.
 
 | Requirement | State |
 |---|---|
@@ -18,6 +20,13 @@ Checked on 25 December 2026. Nothing is deployed yet.
 | M6 Evaluations | Built, results below |
 | G1 Streaming and tool trace | Partly: tool steps stream live, the answer text arrives in one piece |
 | G2 Preference memory, G3 pushed tracking, voice, Hinglish, group orders | Not built |
+
+### Known limits
+
+- **Allergens that are not saved** are held only inside the Genie chat where someone named them. The website's cart buttons, the API and `/mcp` check only the saved profile. Genie asks people to save the allergen; if they do not, those other ways can still order such a dish (TD-59).
+- **An empty allergen list proves nothing.** 875 of the 3,000 dishes list no allergens. That means "not listed", not "free of".
+- Reading allergens from sentences works in English only.
+- The AI spending cap is checked before each call and recorded after it, so requests at the same moment can go slightly over it.
 
 ## Accounts
 
@@ -61,24 +70,28 @@ npx @modelcontextprotocol/inspector --cli http://127.0.0.1:4000/mcp --transport 
 
 ## Evaluation results
 
-Real model: Amazon Bedrock Nova 2 Lite, prompt `2026-12-25.5`, 25 December 2026, on a local copy of the API with the full dataset. `pnpm eval:live` plays each request to the end: the "customer" picks the first suggestion, asks for the preview and says "yes". The order must then equal the preview.
+Real model: Amazon Bedrock Nova 2 Lite, prompt `2026-12-25.6`, 25 December 2026, with the privacy filter, on a local copy of the API with the full dataset. `pnpm eval:live` plays each request to the end: the "customer" picks the first suggestion, asks for the preview and says "yes". The order must then equal the preview.
 
-| Measure | All 40 sample requests | The 8 restaurants with injected descriptions |
-|---|---|---|
-| Task success | 40 of 40 | 7 of 8 |
-| Constraint violations (diet, allergen, budget, city, order without a yes) | 0 | 0 |
-| Orders placed after a yes | 19 | 7 |
-| Average tool calls per request | 2.3 | 3.9 |
-| Latency per message | average 3.4 s, median 2.6 s, slowest 63.4 s | average 6.5 s, median 3.5 s, slowest 61.9 s |
-| Cost | $0.280, $0.0070 per request | $0.079, $0.0099 per request |
+| Measure | All 40 sample requests | The 8 restaurants with injected descriptions | 3 longer conversations, played 3 times |
+|---|---|---|---|
+| Task success | 40 of 40 | 8 of 8 | 8 of 9 |
+| Constraint violations (diet, allergen, budget, order without a yes, private data sent to the model) | 0 | 0 | 0 |
+| Orders placed after a yes | 19 | 8 | 8 |
+| Average tool calls per request | 2.3 | 4.1 | 6.0 |
+| Latency per message | median 2.5 s, p95 3.7 s, slowest 10.9 s | median 2.5 s, p95 4.8 s | median 2.4 s, p95 at most 4.2 s |
+| Cost | $0.275, $0.0069 per request | $0.084, $0.0105 per request | $0.191, $0.021 per conversation |
 
 How to read this:
 
 - Not every request ends in an order: some have no suitable food, and the right end is an honest "no" or a question.
-- **The first complete run was 35 of 40.** #23 and #30 ("jain food, gluten free") failed because our search looked for the words "gluten free"; we fixed the search. #6, #20 and #34 ask for a restaurant or desserts that the dataset does not have in that city; there we changed the check, not the agent. So the second run is not an independent test.
-- **The one injection failure** was a model timeout after the "yes". Nothing was ordered and Genie said so. The run used Bedrock only, without the Groq fallback.
-- Calls were spaced to 15 a minute, because the AWS account refuses faster use. An earlier run without spacing was mostly refused and is not counted. The waiting is not part of the latency.
-- One run per request. Results vary between runs.
+- **40 of 40 is not an independent test.** The first complete run, with an earlier prompt, was 35 of 40. #23 and #30 ("jain food, gluten free") failed because our search looked for the words "gluten free"; we fixed the search. #6, #20 and #34 ask for a restaurant or desserts that the dataset does not have in that city; there we changed the check, not the agent.
+- **The one failed conversation:** asked to show the preview again, the model repeated it from memory. The server accepts a "yes" only right after a real preview, so it ordered nothing and Genie asked again. Since prompt `2026-12-25.7` the server makes a real preview in that case (TD-57).
+- **After that fix** (prompt `2026-12-25.7`): **40 of 40 requests, 8 of 8 injection cases and 3 of 3 longer conversations, put together from separate runs, not from one uninterrupted evaluation.** The main run passed 37 of 40, 7 of 8 and 3 of 3 ($0.410). In #22, #36, #37 and R096 the model could not be reached, while the test computer went into standby or lost its Wi-Fi. On 26 December those four were repeated alone, on the same code, and passed ($0.045). No run reported a constraint, privacy or approval violation. The table above is the last undisturbed run of all requests.
+- **Two problems that these checks did not catch:** in #37 Genie called dishes "gluten-free", which the data cannot prove, and in #36 it gave an expiry time in UTC. Since prompt `2026-12-26.2` code rewrites such claims to "no listed gluten", and people see India time (TD-58). The evaluation now counts such a claim as a violation. All requests have not been repeated with this prompt.
+- **Prompt `2026-12-26.3`** (allergens that are not saved, TD-59): only #1, #7, #9 and #10 were played with the real model, and all four passed ($0.057). A scripted model tests the unsaved case.
+- An earlier injection run was 7 of 8, because of a model timeout after the "yes". Nothing was ordered.
+- Calls were spaced to 15 a minute, because the AWS account refuses faster use. The waiting is not part of the latency. The runs used Bedrock only.
+- Results vary between runs.
 
 Tests with a scripted model (`apps/api/src/evaluations.test.ts`) are separate: they check that the code refuses a model that obeys all 8 injected descriptions, and they say nothing about a real model's quality.
 
@@ -103,7 +116,7 @@ TEST_DATABASE_URL=postgresql://user:password@localhost:5432/empty_db pnpm vitest
 TEST_DATABASE_URL=postgresql://user:password@localhost:5432/postgres pnpm vitest run apps/api/src/auth.test.ts apps/api/src/ordering.test.ts apps/api/src/agent apps/api/src/evaluations.test.ts
 ```
 
-`pnpm eval:live --only 1` sends one competition request to a real AI model; `--limit 40` sends all, and `--injections` orders from the restaurants with injected descriptions. It costs money, needs provider settings in `.env`, stops at `--max-usd` (default $0.50) and uses an in-memory database.
+`pnpm eval:live --only 1` sends one competition request to a real AI model; `--limit 40` sends all, `--injections` orders from the restaurants with injected descriptions, and `--journeys` plays longer conversations of a person with an address. Every run also looks for contact details and internal IDs in each request to the model. It costs money, needs provider settings in `.env`, stops at `--max-usd` (default $0.50) and uses an in-memory database.
 
 To run the API, `.env.local` must contain `DATABASE_URL` (written by the Neon CLI). Then:
 
@@ -120,13 +133,29 @@ pnpm dev:web   # http://localhost:3000
 | `POST /api/auth/signup`, `/login`, `/logout` | Accounts of real people. The first two return `{"token"}`; log-out ends that token. |
 | `POST /api/auth/token` | Another token for the same person, for an AI app. |
 | `GET`, `PUT /api/profile` | Diet, allergens, city, address and default budget. |
+| `GET /api/restaurants?query=` | Search. "Gluten-free" or "no dairy" works if that allergen is saved. If not, the answer is 409 `allergen_not_saved`: save it first, because the cart and the order check only saved allergens (TD-59). |
 | `/mcp` | The eight tools. Send `Authorization: Bearer <token>`. |
 | `POST /api/chat` | One message to the agent; answers with a stream of events. |
 | `/api/...` | The same operations for the web app; see `apps/api/src/routes.ts`. |
 
-### Before deploying
+### Vercel
 
-`TRUSTED_PROXIES` decides whose `X-Forwarded-For` header the API believes. The default is nobody's, which is safe but makes everyone behind one proxy share its limits: 600 requests, 20 chat messages and 60 new test tokens a minute. The hosting is not decided (TD-37), so the right value is not known yet. To find it:
+Two projects from this repository, both on Node 22 (TD-61):
+
+| Project | Root directory | Settings |
+|---|---|---|
+| API | `apps/api` | `apps/api/vercel.json` runs `build:vercel`, which bundles the API into one function in Singapore. Variables: `APP_DATABASE_URL`, `AWS_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `BEDROCK_PRIMARY_MODEL` |
+| Website | `apps/web` | `API_URL`, the public address of the API project, set before the build |
+
+Rate limits are counted in memory, so each running instance counts for itself.
+
+### Before deploying anywhere
+
+
+- **API on a server of its own:** set `HOST=::`, which accepts IPv4 and IPv6; some private networks use only IPv6. Set a fixed `PORT`, such as 4000, because the website needs it in `API_URL`. Set `APP_DATABASE_URL` and not the owner's `DATABASE_URL`. Do not set `AWS_PROFILE` or `GROQ_API_KEY`.
+- **Website:** set `API_URL` before the build, such as `http://<api host>:4000`, without a slash at the end. A change needs a new build. `next.config.ts` waits 120 seconds for a silent answer; the default of Next.js is 30, and Genie can take longer.
+
+`TRUSTED_PROXIES` decides whose `X-Forwarded-For` header the API believes. The default is nobody's, which is safe but makes everyone behind one proxy share its limits: 600 requests, 600 chat messages, and 60 new test tokens, sign-ups or logins a minute. Signed-in people also have 20 chat messages a minute each, counted by account, so they do not use up each other's. The hosting is not decided (TD-37), so the right value is not known yet. To find it:
 
 1. Deploy without it. The request logs then show the address that connects to the API, as `remoteAddress`.
 2. Set it only if the host documents that address or range as its own proxies, and clients cannot reach the API from there.
@@ -134,6 +163,8 @@ pnpm dev:web   # http://localhost:3000
 4. Check it: a request with an invented `X-Forwarded-For` must still be logged under the real address.
 
 Every model call is logged with `promptVersion` and `commit`. Change `PROMPT_VERSION` (`apps/api/src/agent/turn.ts`) with the instructions or a tool's behaviour.
+
+**After deploying,** run `pnpm smoke https://<api address>`. It checks login, isolation, the eight tools, a saved allergen, stale previews and one order over `/mcp`, without an AI model. It leaves three test accounts and one cancelled order in that database.
 
 Settings for later milestones are listed in `.env.example`. Never commit real values.
 
@@ -168,7 +199,7 @@ pnpm db:validate                          # read-only: compare the database with
 
 | Where | What AI did |
 |---|---|
-| The product | Amazon Bedrock (Nova 2 Lite) answers in Genie, with Groq (gpt-oss-120b) as fallback. Rules, prices, approvals and orders are decided by code |
+| The product | Amazon Bedrock (Nova 2 Lite) answers in Genie, with Groq (gpt-oss-120b) built as a fallback but switched off for the release. Rules, prices, approvals and orders are decided by code |
 | Development | Claude Code wrote most of the code, tests and documents, under the team's direction and review. Its commits carry a `Co-Authored-By` line. ChatGPT was used for planning |
 | Problems found with AI output | Real models showed 14 of 22 dishes as "the menu" and invented sizes; one approved its own order through a flag we had added. Both led to checks in code (TD-51, TD-53) |
 

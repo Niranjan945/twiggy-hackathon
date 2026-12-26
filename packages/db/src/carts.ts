@@ -61,6 +61,12 @@ export async function viewCart(db: Db, account: Account) {
   return cartView(account, await describeCart(db, account, await activeCart(db, account.userId)));
 }
 
+/** Makes every earlier preview of the cart useless, without changing what is in it: changeCart always raises the version. */
+export async function voidPreviews(db: Db, userId: string): Promise<void> {
+  const [cart] = await db.select({ id: schema.cart.id }).from(schema.cart).where(and(eq(schema.cart.userId, userId), eq(schema.cart.status, "active")));
+  if (cart) await changeCart(db, { userId, cartId: cart.id, change: { dishId: "", quantity: 0 } });
+}
+
 /** Checks the dish against the user's rules before the cart can change. */
 export async function addToCart(db: Db, account: Account, input: { dishId: string; quantity: number; increase: boolean; replaceCart: boolean }) {
   const [found] = await db.select({ dish: schema.dish, seller: schema.restaurant }).from(schema.dish)

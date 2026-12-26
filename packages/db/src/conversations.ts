@@ -20,6 +20,14 @@ export async function loadMessages(db: Db, conversationId: string, limit: number
   return rows.reverse();
 }
 
+/** Everything the person wrote in this conversation, oldest first, also what the model no longer gets. */
+export async function personTexts(db: Db, conversationId: string): Promise<string[]> {
+  const { chatMessage: m } = schema;
+  const rows = await db.select({ text: sql<string | null>`${m.message}->>'content'` }).from(m)
+    .where(and(eq(m.conversationId, conversationId), sql`${m.message}->>'role' = 'user'`)).orderBy(asc(m.position));
+  return rows.flatMap((row) => row.text ?? []);
+}
+
 /** Returns false if another turn wrote at this position first. */
 export async function saveMessages(db: Db, input: { conversationId: string; turnId: string; position: number; messages: Message[] }): Promise<boolean> {
   const { conversationId, turnId, position, messages } = input;

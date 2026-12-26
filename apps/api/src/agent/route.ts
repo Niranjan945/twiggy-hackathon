@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
-import { errorBody, toApiError } from "../errors.ts";
+import { ApiError, errorBody, toApiError } from "../errors.ts";
 import { logFailure } from "../mcp.ts";
 import type { Context } from "../operations.ts";
 import type { Candidate } from "./models.ts";
@@ -9,8 +9,13 @@ import { PROMPT_VERSION, runTurn } from "./turn.ts";
 
 const chatInput = z.object({ conversation_id: z.uuid().optional(), message: z.string().trim().min(1).max(1_000) });
 
-/** Applies twice: to each address, and to each account. */
+/** For each account, and for each address without a valid token. */
 const PER_MINUTE = { max: 20, timeWindow: "1 minute" };
+/**
+ * For each address, whoever is signed in. Everyone who uses the website arrives from the web server's one address, so
+ * this only stops floods. We do not ask who is behind it: X-Forwarded-For can be invented (TD-49, TD-56).
+ */
+const ADDRESS_PER_MINUTE = { max: 600, timeWindow: "1 minute" };
 
 /** One user message in, a stream of events out (server-sent events). */
 export function registerChat(app: FastifyInstance, options: { contextFor: (authorization: string | undefined) => Promise<Context>; candidates: Candidate[]; caps: SpendingCaps; commit: string }) {
@@ -26,15 +31,23 @@ export function registerChat(app: FastifyInstance, options: { contextFor: (autho
     },
   });
 
-  app.post("/api/chat", { config: { rateLimit: PER_MINUTE } }, async (request, reply) => {
-    const context = await options.contextFor(request.headers.authorization);
-    accounts.set(request, context.account.userId);
-    const used = await countForAccount(request);
+  const countForStranger = app.createRateLimit(PER_MINUTE);
+
+  app.post("/api/chat", { config: { rateLimit: ADDRESS_PER_MINUTE } }, async (request, reply) => {
+    let refusal: unknown;
+    const context = await options.contextFor(request.headers.authorization).catch((error: unknown) => {
+      if (!(error instanceof ApiError && error.status === 401)) throw error;
+      refusal = error;
+      return null;
+    });
+    if (context) accounts.set(request, context.account.userId);
+    const used = await (context ? countForAccount : countForStranger)(request);
     if (!used.isAllowed && used.isExceeded) {
       reply.headers({ "x-ratelimit-limit": used.max, "x-ratelimit-remaining": 0, "x-ratelimit-reset": used.ttlInSeconds, "retry-after": used.ttlInSeconds });
       // The error handler words this like every other 429.
-      throw Object.assign(new Error("too many messages from one account"), { statusCode: 429 });
+      throw Object.assign(new Error("too many messages"), { statusCode: 429 });
     }
+    if (!context) throw refusal;
     const input = chatInput.parse(request.body);
     const left = new AbortController();
     reply.raw.on("close", () => left.abort());

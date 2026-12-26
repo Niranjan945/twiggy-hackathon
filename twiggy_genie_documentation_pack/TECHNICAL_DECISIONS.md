@@ -2,6 +2,54 @@
 
 Each entry: decision, status, reason, consequences. Status is one of **Accepted**, **Proposed (needs PoC)** or **Superseded**. Newest first.
 
+## TD-61 — Both parts run on Vercel
+**Status:** Accepted by the team. **Date:** 26 Dec 2026. Replaces TD-37.
+Railway refused the account without a paid plan, and Render's free services sleep. The API is bundled with esbuild into one Vercel function (`apps/api/scripts/build-vercel.ts`, Build Output API) in Singapore, beside Neon. `src/vercel.ts` hands each request to the same Fastify app that `src/server.ts` starts, so nothing else differs. Carts, approvals, orders and conversations are in the database; only the rate limits are in memory, for each instance. Vercel's free plan is for personal, non-commercial use.
+
+An answer that says an order is further along than it is ("on its way" when it was only placed) is replaced with the server's facts (`claimsProgress` in `agent/answer.ts`): 7 of 61 real Nova answers did so.
+
+## TD-60 — Voice is a bonus and is not in this release
+**Status:** Accepted by the team. **Date:** 26 Dec 2026. Replaces TD-41 and TD-01.
+The official brief lists voice among the optional bonuses, after the mandatory parts. Nothing reads the Sarvam settings, so no voice feature is offered or claimed.
+
+## TD-59 — An allergen must be saved before Genie looks for food without it
+**Status:** Proposed (built locally, waiting for review). **Date:** 26 Dec 2026.
+- "Gluten-free", "without dairy", "no peanuts", "allergic to soy" and similar words are read by code (`packages/core/src/policy/exclusions.ts`) for all seven allergens, not searched for as dish names.
+- **Saved in the profile:** the search works, and the saved rule is enforced in search, menu, cart, preview and `placeOrder`, as before.
+- **Not saved:** search refuses with `allergen_not_saved` (409) and asks the person to save it. It shows no filtered dishes, because the cart and the order check the saved profile only: a filtered search would promise something that nobody checks later.
+- **In the chat** this holds for the whole conversation. Until the allergen is saved, code stops search, menu, adding, preview and placing, whatever the model does. Naming an allergen also makes an earlier preview useless. Looking at the cart, tracking, cancelling and removing dishes still work. Only the person's own message "allow dairy" takes the wish back.
+- Not chosen: saving a wish for one order on the cart. It needs a new column, so a migration on Neon, which was not approved.
+- **Limits:** the website's own buttons and `/mcp` do not know what was said in the chat or to another assistant. Someone who was asked to save an allergen and does not can still add such a dish there. The words are read in English; in other languages the instructions tell the model to pass them on in English. A test account's profile is fixed, so it needs a new token that includes the allergen.
+
+## TD-58 — "No listed gluten", never "gluten-free", and times in India time
+**Status:** Proposed (built locally, waiting for review). **Date:** 26 Dec 2026.
+- The dataset says which allergens a restaurant lists. It never proves that a dish is free of one. Nova wrote "gluten-free" although the instructions forbid it, so code now rewrites such claims in every answer (`agent/wording.ts`), for all seven allergens and everyday words such as "milk" and "nut". Denials such as "I can't promise that it is gluten-free" stay.
+- If an answer says that an allergen is not listed for a dish that does list it, the person sees the server's own list instead.
+- The diet and allergen rules that keep a dish out of a cart did not change and do not read any wording.
+- Expiry and order times are shown in India time (`Asia/Kolkata`, through `Intl`), in the chat and on the website. The database, the API, `/mcp` and every comparison keep UTC. The `/mcp` instructions ask other assistants for the same wording and time zone, but we cannot check them.
+- Limits: the rewriting reads English. In other languages only the instructions forbid the claim. Unusual wording can still pass.
+
+## TD-57 — A repeated preview is always a real one
+**Status:** Proposed (built locally, waiting for review). **Date:** 25 Dec 2026.
+- Asked to show the preview again, Nova once repeated the old one from memory. A yes counts only right after a real preview (TD-53), so the server refused it, and Genie then asked the same way again.
+- Now code notices this (`agent/preview.ts`): the conversation has a preview that is not an order yet, this turn has made none, and the person asks for the preview, or the answer asks for an approval or repeats the total and address. The model's text is dropped, the server runs `preview_order` with the same limit as before, and the model answers from the result. The instructions ask for a new preview too.
+- The approval rules did not change: this makes a preview and approves nothing. The person's next message or the button does, twice above ₹2,000.
+- Limit: "preview" and requests for approval are recognised in English only. In other languages it works if the answer repeats the total and address; otherwise the yes is refused, as before.
+
+## TD-56 — Chat is limited per person, and slow answers get through the website
+**Status:** Proposed (built locally, waiting for review). **Date:** 25 Dec 2026. Changes the chat limits of TD-49.
+- Everyone who uses the website reaches the API from the web server's one address, so 20 messages a minute per address were shared by all of them. Now each account has 20, each address has 20 without a valid token, and each address has 600 in all, against floods.
+- `X-Forwarded-For` is still believed only from `TRUSTED_PROXIES`, and `X-Real-IP` never. `next start` passes a visitor's own value on (measured again).
+- Next.js drops a forwarded request after 30 silent seconds. `experimental.proxyTimeout` is now 120 seconds; a turn ends after 90. Measured with `next start` 16.5.3 and a 40-second silence, and tested in `slow-chat.test.ts`.
+- Limits: someone who sends 600 messages a minute through the website can still block it for others, and sign-up, login and test tokens are still counted per address (60 a minute).
+
+## TD-55 — A privacy filter in front of every model
+**Status:** Proposed (built locally, waiting for review). **Date:** 25 Dec 2026.
+- `modelStep` sends only what `outbound()` (`apps/api/src/agent/privacy.ts`) returns: instructions, the new message, history and tool results. Tool fields are a list of what may go out. Cart IDs, cart versions and the copies of amounts in paise stay here; confirmation, order, dish and restaurant IDs go out, because tools need them.
+- The saved address, also an earlier one in the history, becomes `[saved address]`. Emails, payment names and phone numbers are removed, also in Indian digits. The person's screen shows the real address, and if the model leaves it out of a preview the server adds it.
+- Nothing about diet, allergens, budget, ownership or approval changed: those rules use the originals. The database stores the person's own words and the tool results unchanged; Genie's answers are stored with the placeholder.
+- Limits: this is not anonymity. Not recognised: numbers in words, names, and addresses other than the saved ones.
+
 ## TD-54 — Sign-up and login without Better Auth
 **Status:** Proposed. **Date:** 25 Dec 2026. Replaces the choice of Better Auth for the submission.
 - Email and password in our own code (`apps/api/src/auth.ts`, `packages/db/src/passwords.ts`): scrypt with N=2^15, r=8, p=3 and a random salt. It uses the existing `user`, `account`, `profile` and `access_token` tables, so it needs no migration and no new grants for the restricted login.
@@ -88,7 +136,7 @@ The brief says: `place_order` requires the confirmation ID from `preview_order` 
 No tool can save an approval, so our chat agent cannot either.
 
 ## TD-41 — Voice is required, and built last
-**Status:** Accepted by the team. **Date:** 23 Dec 2026.
+**Status:** Superseded by TD-60. **Date:** 23 Dec 2026.
 The 23 December brief lists voice as mandatory; TD-27 made it optional. Decided: push-to-talk voice is required for submission, but the order in TD-27 stays. It starts only when text ordering works in the deployed app, and no later than midday on 26 December.
 
 ## TD-40 — `/mcp` keeps no session
@@ -104,7 +152,7 @@ $2.50 a day and $80 in total, across all users. $5 a day until 31 January would 
 A search takes 0.45 ms in PostgreSQL and the catalogue is 0.6 MB. Rules for a later cache are in `11_ARCHITECTURE_REVIEW.md` §4. Carts, confirmations, orders, tokens and preferences are never cached.
 
 ## TD-37 — Host the API on Vercel, beside the web app
-**Status:** Proposed (needs approval and a deployment test). **Date:** 23 Dec 2026.
+**Status:** Superseded by TD-61. **Date:** 23 Dec 2026.
 Railway's trial would end before 31 January, and its Free plan sleeps and may answer `502` when woken. Vercel supports Fastify and one chosen region on Hobby. Test first: the pnpm workspace builds, `/mcp` streams, the pool behaves (`attachDatabasePool`), and the plan's terms allow it. Fallback: Railway Free in Singapore, or Hobby at $5 a month if the team can pay.
 
 ## TD-36 — Restricted login and time limits on the database role

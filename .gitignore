@@ -11,3 +11,6 @@ dist/
 next-env.d.ts
 *.tsbuildinfo
 coverage/
+
+# Vercel build output and project link
+.vercel/

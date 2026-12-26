@@ -12,10 +12,11 @@ flowchart LR
     R --> O
     G[Genie agent<br/>agent/turn.ts] --> O
     G --> V[Answer check<br/>agent/answer.ts]
+    G --> F[Privacy filter<br/>agent/privacy.ts]
   end
   W -->|cart, preview, approval| R
   W -->|/api/chat, server-sent events| G
-  G --> L[Bedrock Nova 2 Lite,<br/>then Groq gpt-oss-120b]
+  F --> L[Bedrock Nova 2 Lite,<br/>then Groq gpt-oss-120b]
   O --> S[Services<br/>packages/db]
   S --> C[Rules: diet, allergens, price,<br/>order status, packages/core]
   S --> D[(PostgreSQL)]
@@ -53,11 +54,17 @@ Sign-up and login (`apps/api/src/auth.ts`) return a random bearer token, valid f
 
 `/api/eval/token` is a separate mechanism for tests: those accounts have no password and cannot change their profile or make more tokens.
 
+## What an AI provider sees
+
+Every request to a model is rebuilt by `outbound()` in `agent/privacy.ts`, and `modelStep` sends nothing else. Tool results are copied field by field from a list, so a new field stays with us until someone adds it. The saved address becomes `[saved address]`; the server puts it back only on the person's own screen. Email addresses and phone numbers are removed from everything, including old messages. Names, account IDs, cart IDs and tokens are never sent.
+
+Carts, approvals and the answer check use the originals. This is less exposure, not anonymity: city, diet, allergens, orders and free text still go out, and a number written in words or an address that is not the saved one is not recognised. An app connected over `/mcp` gets the full tool results, because it acts for the person.
+
 ## How Genie decides to ask or act
 
 The model decides, with these limits in code: it asks one question if a request names nothing to search for ("something nice", or "make it two" with an empty cart); otherwise it searches and suggests. It never orders without the yes above. Diet, allergens and a test account's budget come from the saved profile, never from the conversation.
 
-The server then compares the answer with the tool results: dish names, sizes, prices, totals and offers. If something does not match, the person sees the tool's own facts instead. This reads names and amounts, not meaning, so a wrong sentence about ingredients can still pass.
+The server then compares the answer with the tool results: dish names, sizes, prices, totals and offers. If something does not match, the person sees the tool's own facts instead. This reads names and amounts, not meaning, so a wrong sentence about ingredients can still pass. One kind is caught: "gluten-free" and similar claims, in English, become "no listed gluten", because the data only says what a restaurant lists.
 
 ## Data model
 

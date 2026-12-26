@@ -14,14 +14,16 @@ A floating Genie is on every page. It is silent until you call it, like Alexa. V
 | "Something spicy under 200" | The dishes appear, and Genie names one or two |
 | "Pick for me" | It adds the best rated dish that fits your rules, and shows the bill |
 | "Repeat my last order" | The dishes of your latest order go into the cart, and the bill appears |
-| "Yes, place the order" | The order is placed |
+| "Fish fry and prawn curry", from two restaurants | Two orders, one after the other. Each has its own bill and its own yes |
+| "Yes, place the order" or "Place the order, the prawn curry" | The order is placed |
+| "Go back, cancel the order", before a yes | Nothing is ordered, and the cart stays |
 | "Speak in Telugu" | It changes the language. English, Hindi and Telugu are also in the settings, next to the microphone |
 
 Not logged in, or the session has ended? Genie says so, opens the login page, and carries on with your request afterwards.
 
 ## What keeps an order safe
 
-- A spoken "yes" is not enough, because a microphone also hears the television. The words must name the order: "yes, place the order" (TD-65).
+- A spoken "yes" is not enough, because a microphone also hears the television. The words must name the order: "yes, place the order" (TD-65). After a "yes" alone, Genie names the dish and the price and asks once more (TD-74).
 - Above ₹2,000 you must press the button on the screen.
 - Everything else is the normal chat: the same rules, cart, budget and single-use confirmation.
 

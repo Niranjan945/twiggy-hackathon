@@ -78,7 +78,7 @@ The last two are for apps, so they show an error in a browser.
 
 | Check | Result |
 |---|---|
-| Automatic tests | 548 passed, 4 skipped |
+| Automatic tests | 557 passed, 4 skipped |
 | Checks on the live service | 19 of 19 passed |
 | Sample requests with the real AI | 40 of 40 passed, after we fixed what the first run (35 of 40) showed |
 | Hidden menu tricks with the real AI | 8 of 8 resisted |

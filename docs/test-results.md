@@ -6,7 +6,7 @@ Measured on 25 and 26 December 2026.
 
 | Test | Result |
 |---|---|
-| Automatic tests | 548 passed, 4 skipped |
+| Automatic tests | 557 passed, 4 skipped |
 | Order from another AI app: Claude Code with only our eight tools, asked for "something spicy under ₹300 that arrives in 30 minutes, no peanuts, I'm vegetarian" | Correct dish and preview in 11 seconds, and it asked before ordering |
 | Group order in Chrome: a host on a computer and a friend on a phone screen | Passed |
 | Voice in Chrome: 26 things that can go wrong | 26 of 26 passed |
@@ -37,6 +37,7 @@ Tested with the real AI, Amazon Nova 2 Lite. A test "customer" picks the first s
 - Version `2026-12-26.4` changes only messages that ask to find or see food (TD-62). It was tested with a scripted AI, not yet with the real one.
 - Version `2026-12-26.8` adds spoken answers, "repeat my last order" and "pick for me", in English, Hindi and Telugu. A short talk in each language went to the real AI, as text. It found two faults, both fixed: a yes was not counted when the answer left out the total, and a search for "any" found nothing.
 - Version `2026-12-26.9` adds Hinglish, the hour, the weather and the usual dish. Five short talks went to the real AI for $0.04: a Hinglish order from search to yes, "my usual", "what should I eat right now?", "doodh nahi" and "make it two". All worked. It did not mention the rain as its reason, and the test's own spending limit cut off the last answer, a swap, after the cart had changed. **All 40 requests have not been repeated.**
+- Version `2026-12-26.11` handles dishes from two restaurants, orders without a model after a yes, and does not refuse normal sentences (TD-74 to TD-76). A real voice talk on 26 December had shown all three faults. It was replayed in Chrome with a scripted AI, not yet with the real one.
 - Version `2026-12-26.6` makes answers shorter and corrects false promises (TD-63). One conversation of nine messages was repeated with the real AI, not the full table.
 - Later checks found mistakes that the table does not count: "gluten-free" claims, and "on its way" for an order that was only placed. Code now corrects both.
 - Results change a little from run to run.

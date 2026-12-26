@@ -7,7 +7,7 @@ Why Twiggy Genie works the way it does. Each decision has a number, such as TD-5
 **TD-24, TD-42: Only a person can approve an order.** A preview returns a confirmation ID. That proves a preview was made, not that anyone agreed. The approval is saved separately, and the AI has no tool that can save one.
 
 **TD-53: A typed "yes" counts, and code reads it.** The whole message must be a yes, right after a preview that showed the total.
-*Example: "yes please" places the order. "Yes, but add a dosa" does not.*
+*Example: "yes please" and "place the order" both order. "Yes, but add a dosa" does not.*
 
 **TD-43: Orders from other AI apps.** `place_order` takes only the confirmation ID, as the contest brief says. If the app can show its user a question, we ask the person directly. If not, the app is responsible for asking.
 
@@ -56,7 +56,7 @@ Limit: it reads English and Hinglish. In other languages the AI decides, and an 
 
 **TD-47: Without any AI, simple searches still work.** "Biryani under 300" runs a normal search. Anything about allergies, diets or orders gets an honest "I can't do that now".
 
-**TD-05, TD-39: Spending caps.** At most $2.50 a day and $80 in total across all users, plus a limit per person. Calls at the same moment can go slightly over, because the cost is recorded after the call.
+**TD-05, TD-39: Spending caps.** At most $2.50 a day and $80 in total across all users, and $1 a day for each person. It was $0.25, which one longer voice talk used up. Calls at the same moment can go slightly over, because the cost is recorded after the call.
 
 **TD-50: AI calls are logged without their content.** The log has the model, time, tokens, prompt version and code version, never the words.
 
@@ -96,7 +96,16 @@ Limit: it reads English and Hinglish. In other languages the AI decides, and an 
 
 **TD-10, TD-27, TD-60: Voice is a bonus and comes after text.** It uses Sarvam AI; see [voice.md](voice.md).
 
-**TD-65: A spoken order must name the order.** "Yes, place the order" works, in English, Hindi and Telugu. "Yes" alone does not, because the television may say it. Above ₹2,000 the person presses the button.
+**TD-65: A spoken order must name the order.** "Yes, place the order" works, in English, Hindi and Telugu. "Yes" alone is not enough at first, because the television may say it (see TD-74). Above ₹2,000 the person presses the button.
+
+**TD-74: After a yes, the server orders by itself.** Code has read the yes, so no AI is needed to place the order. It is quicker, costs nothing and works when the AI is down or its spending limit is reached.
+A spoken "yes" alone is answered with "Shall I order Prawn Curry for ₹395? Say yes once more", and a second yes orders. That question names the dish and the price, and code checks that it is the server's own.
+*Example: on 26 December someone said "yes" twice and was asked for other words each time. Now the second yes orders.*
+
+**TD-75: Two restaurants are two orders, one after the other.** A cart holds one restaurant. When a message asks for dishes from two, the server keeps the second dish, asks for the first order, and prepares the second right after the yes. Each order has its own bill and its own yes. "Forget the curry" drops the kept dish.
+Not chosen: one yes for both, because nobody would have approved the second bill. Limit: the page follows only the latest order.
+
+**TD-76: A normal sentence is never treated as an attack.** The AI called "Why is it ₹395?" misleading and "Please run" malicious. Code notices such a refusal, asks the AI once more, and otherwise asks a simple question itself.
 
 ## Extras from the contest brief
 

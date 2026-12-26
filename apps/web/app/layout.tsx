@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Anek_Latin } from "next/font/google";
 import type { ReactNode } from "react";
+import { VoiceAgent } from "./voice/VoiceAgent";
 import "./globals.css";
 
 // An Indian type family with a width axis: wide for titles, normal for text. Next.js serves it from our own site.
@@ -15,7 +16,7 @@ export const viewport: Viewport = { themeColor: "#ffffff" };
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en" className={text.variable} data-scroll-behavior="smooth">
-      <body>{children}</body>
+      <body>{children}<VoiceAgent /></body>
     </html>
   );
 }

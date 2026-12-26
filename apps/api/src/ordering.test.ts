@@ -123,6 +123,7 @@ describe("search and menu", () => {
     expect(await ids("min_spice=4")).toEqual(["D0005"]);
     // A real model searched for "spicy", which no dish is called.
     expect(await ids("min_spice=4&query=something%20spicy")).toEqual(["D0005"]);
+    expect(await ids("min_spice=4&query=any%20dishes")).toEqual(["D0005"]);
     expect(await ids("max_delivery_minutes=16")).toEqual(["D0004"]);
   });
 

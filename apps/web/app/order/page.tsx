@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { call, chat, placeOrder, RequestError, type Cart, type ChatEvent, type Menu, type Order, type Preview, type SearchResult } from "../api";
 import { DIETS, session, type Login } from "../rules";
+import { bridge, type Reply } from "../voice/bridge";
+import type { Language } from "../voice/phrases";
 import { Logo, plain, rupees } from "../ui";
 import { ConfirmDialog, type Question } from "./ConfirmDialog";
 import { Chat, type Entry } from "./Chat";
@@ -20,13 +22,14 @@ export default function OrderPage() {
   useEffect(() => { setLogin(session.get<Login>("login")); setReady(true); }, []);
   const onReady = (next: Login) => {
     session.set("login", next);
-    // The same account keeps its chat when only its profile changed.
-    if (next.token !== login?.token) session.set("chat", null);
+    session.set("ended", null);
+    // The same person keeps the chat, after a changed profile and after a new login.
+    if (next.token !== login?.token && (!next.person || next.person.email !== login?.person?.email)) session.set("chat", null);
     setLogin(next);
     setEditing(null);
     setEnded(false);
   };
-  const onEnd = useCallback(() => { session.set("login", null); setEnded(true); }, []);
+  const onEnd = useCallback(() => { session.set("login", null); session.set("ended", true); setEnded(true); }, []);
   if (!ready) return <div className="setup" />;
   const asking = !login || ended || editing !== null;
   return <>
@@ -102,12 +105,19 @@ function Shop({ token, rules, person, onEnd, onEdit }: Login & { onEnd: () => vo
     }
   }, [token, onEnd]);
 
-  /** Sends a message. Returns the answer, for reading it aloud. */
-  const say = async (message: string) => { let answer: string | null = null; await run(async () => {
+  /** Sends a message. Returns what the voice agent should read aloud. */
+  const say = async (message: string, spoken?: Language): Promise<Reply> => { let reply: Reply = null; await run(async () => {
     setThinking(true);
     add({ from: "you", text: message });
-    try { await chat(token, { message, conversation_id: conversation.current }, (event) => { if (event.type === "text") answer = event.text; onEvent(event); }); } catch (error) {
-      if (error instanceof RequestError && error.status === 401) throw error;
+    try { await chat(token, { message, conversation_id: conversation.current, spoken }, (event) => { if (event.type === "text") reply = { answer: event.text }; if (event.type === "error") reply = { answer: event.error.message }; onEvent(event); }); } catch (error) {
+      if (error instanceof RequestError && error.status === 401) {
+        // Kept for after the login.
+        session.set("wish", message);
+        session.set("aloud", spoken ?? null);
+        reply = "login";
+        throw error;
+      }
+      reply = { answer: (error as Error).message };
       add({ from: "problem", text: (error as Error).message });
     } finally {
       setThinking(false);
@@ -115,7 +125,10 @@ function Shop({ token, rules, person, onEnd, onEdit }: Login & { onEnd: () => vo
       setEntries((all) => all.map((e) => (e.from === "tool" && e.status === "running" ? { ...e, status: "failed", reason: "No answer came back." } : e)));
       await refreshCart();
     }
-  }); return answer; };
+  }); return reply; };
+  const sayNow = useRef(say);
+  sayNow.current = say;
+  useEffect(() => bridge.serve({ ask: (text, language) => sayNow.current(text, language), expired: onEnd }), [onEnd]);
 
   const started = useRef(false);
   useEffect(() => {
@@ -131,7 +144,10 @@ function Shop({ token, rules, person, onEnd, onEdit }: Login & { onEnd: () => vo
     session.set("wish", null);
     session.set("browse", null);
     void search({ ...NO_FILTERS, cuisine: browse ?? "" });
-    if (wish) { setTab("genie"); void say(wish); }
+    const aloud = session.get<Language>("aloud") ?? undefined;
+    session.set("aloud", null);
+    if (wish) { setTab("genie"); void say(wish, aloud).then((reply) => { if (aloud) bridge.lateReply(reply); }); }
+    else if (aloud) bridge.lateReply("hello");
   });
   useEffect(() => { if (started.current && !thinking) session.set("chat", { id: conversation.current, entries: entries.slice(-30).map((e) => (e.from === "tool" ? { ...e, results: undefined, menu: undefined } : e)) }); }, [entries, thinking]);
   useEffect(() => { if (preview) setTab("order"); }, [preview]);
@@ -177,7 +193,7 @@ function Shop({ token, rules, person, onEnd, onEdit }: Login & { onEnd: () => vo
     if (found) { setFilters(NO_FILTERS); show({ kind: "results", by: "genie", results: found }); setTab("food"); }
     if (menu) { show({ kind: "menu", menu }); setTab("food"); }
     if (event.name === "add_to_cart") { setCart(result as Cart); setPreview(null); }
-    if (event.name === "view_cart") setCart(result as Cart);
+    if (event.name === "view_cart") { setCart(result as Cart); setTab("order"); }
     if (event.name === "preview_order") setPreview(result as Preview);
     if (event.name === "place_order") { setPreview(null); void refreshOrder(); setTab("order"); }
     if (event.name === "track_order" || event.name === "cancel_order") setOrder(result as Order);
@@ -228,7 +244,7 @@ function Shop({ token, rules, person, onEnd, onEdit }: Login & { onEnd: () => vo
         <Link href="/" aria-label="Twiggy Genie, home"><Logo /></Link>
         <button className="rules" onClick={() => onEdit(losses && !person ? `Saving new rules ${losses}.` : "")}><strong>{person ? `${person.name}, ${rules.city}` : rules.city}</strong><span>{summary}</span><em>{person ? "Account" : "Change"}</em></button>
       </header>
-      <Chat token={token} entries={entries} thinking={thinking} blocked={busy} onSay={say} onShow={(results) => { show({ kind: "results", by: "genie", results }); setTab("food"); }} onMenu={(menu) => { show({ kind: "menu", menu }); setTab("food"); }} />
+      <Chat entries={entries} thinking={thinking} blocked={busy} onSay={(text) => void say(text)} onShow={(results) => { show({ kind: "results", by: "genie", results }); setTab("food"); }} onMenu={(menu) => { show({ kind: "menu", menu }); setTab("food"); }} />
       <main><FoodPanel view={view} filters={filters} cuisines={cuisines} loading={loading} cart={cart} busy={busy} city={rules.city} said={lastSaid?.from === "genie" && !thinking && !saidMenu ? lastSaid.text : null}
         onFilter={search} onMenu={openMenu} onBack={() => (lastResults.current ? show(lastResults.current) : void search(filters))} onChoose={(d, n) => setQuantity(d.dish_id, d.name, n)} onRetry={() => search(filters)} /></main>
       <aside aria-label="Your order">

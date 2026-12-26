@@ -10,7 +10,8 @@ import { HEARING_COST, LANGUAGES, MOST_CHARACTERS, SpeechError, speakingCost, ty
 /** Thirty seconds of plain 16 kHz sound. Browsers compress, so theirs are far smaller. */
 const LARGEST_RECORDING = 1024 * 1024;
 const RECORDINGS = ["audio/webm", "audio/mp4", "audio/ogg", "audio/wav", "audio/mpeg"];
-const PER_MINUTE = 12;
+/** Each exchange takes two: one to hear and one to speak. */
+const PER_MINUTE = 30;
 
 const TYPE_INSTEAD = "You can still type your message.";
 const PROBLEMS: Record<SpeechProblem, [status: number, message: string]> = {
@@ -24,7 +25,7 @@ const PROBLEMS: Record<SpeechProblem, [status: number, message: string]> = {
 
 /** What is worth hearing: the words, without marks, and without the address, which the screen shows. */
 export function forSpeaker(text: string): string {
-  const plain = text.replaceAll(SAVED_ADDRESS, "your saved address").replace(/[*_`#]/g, "").replace(/^\s*-\s*/gm, "").replace(/\s*\n+\s*/g, ". ").replace(/([.!?:])\. /g, "$1 ").trim();
+  const plain = text.replaceAll(SAVED_ADDRESS, "your saved address").replace(/₹\s?([\d,.]*\d)/g, (_, amount: string) => `${amount.replaceAll(",", "")} rupees`).replace(/[*_`#]/g, "").replace(/^\s*-\s*/gm, "").replace(/\s*\n+\s*/g, ". ").replace(/([.!?:])\. /g, "$1 ").trim();
   if (plain.length <= MOST_CHARACTERS) return plain;
   const short = plain.slice(0, MOST_CHARACTERS);
   const end = Math.max(...[". ", "? ", "! ", "। "].map((mark) => short.lastIndexOf(mark)));
@@ -32,8 +33,8 @@ export function forSpeaker(text: string): string {
 }
 
 /**
- * Voice only turns speech into text for the message box, and an answer into sound. It never sends a message, and never
- * approves an order: the person reads the words and presses Send (TD-64).
+ * Only turns speech into text, and an answer into sound. What the words may do is decided by the chat, where a spoken
+ * order needs "yes, place the order" (TD-65).
  */
 export function registerVoice(app: FastifyInstance, options: {
   contextFor: (authorization: string | undefined) => Promise<Context>; caps: SpendingCaps;
@@ -82,7 +83,8 @@ export function registerVoice(app: FastifyInstance, options: {
       const type = request.headers["content-type"]?.split(";")[0]?.trim().toLowerCase() ?? "";
       if (!Buffer.isBuffer(request.body) || request.body.length === 0) throw new ApiError(400, "invalid_request", "Send a recording.");
       const audio = request.body;
-      const { text, language } = await paid(context, { model: speech.hearModel, costMicroUsd: HEARING_COST }, () => speech.hear(audio, type));
+      const expected = z.object({ language: z.enum(LANGUAGES).optional() }).parse(request.query).language;
+      const { text, language } = await paid(context, { model: speech.hearModel, costMicroUsd: HEARING_COST }, () => speech.hear(audio, type, expected));
       if (!text) throw new ApiError(422, "nothing_heard", "I did not hear any words. Please try again, or type your message.");
       return { text: text.slice(0, 1_000), language };
     });

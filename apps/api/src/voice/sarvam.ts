@@ -35,7 +35,7 @@ function problemOf(status: number): SpeechProblem {
 }
 
 export type Speech = {
-  hear: (audio: Buffer, type: string) => Promise<{ text: string; language: Language | null }>;
+  hear: (audio: Buffer, type: string, language?: Language) => Promise<{ text: string; language: Language | null }>;
   /** MP3. */
   speak: (text: string, language: Language) => Promise<Buffer>;
 };
@@ -58,12 +58,12 @@ export function sarvam({ key, hearModel, speakModel, fetch: send = fetch }: Sett
     throw new SpeechError(problemOf(response.status));
   };
   return {
-    hear: async (audio, type) => {
+    hear: async (audio, type, expected) => {
       const form = new FormData();
       form.set("file", new Blob([new Uint8Array(audio)], { type }), `recording.${type.split("/")[1]}`);
       form.set("model", hearModel);
       form.set("mode", "transcribe");
-      form.set("language_code", "unknown");
+      form.set("language_code", expected ?? "unknown");
       const { transcript, language_code } = await post("/speech-to-text", form);
       if (typeof transcript !== "string") throw new SpeechError("unavailable");
       return { text: transcript.trim(), language: LANGUAGES.find((l) => l === language_code) ?? null };

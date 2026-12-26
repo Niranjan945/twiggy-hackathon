@@ -1,0 +1,282 @@
+"use client";
+
+import { usePathname, useRouter } from "next/navigation";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { call, hear, RequestError, speak } from "../api";
+import { session, type Login } from "../rules";
+import { Bold } from "../ui";
+import { bridge, type Reply } from "./bridge";
+import { browserVoice, canWake, dictate, record, waitForName } from "./ears";
+import { LANGUAGES, PHRASES, type Language } from "./phrases";
+import { isGoodbye, languageOf, wantsLanguage } from "./words";
+import "./voice.css";
+
+/** "asleep" hears only its name. "off" hears nothing until it is pressed. */
+type State = "hidden" | "off" | "asleep" | "listening" | "thinking" | "speaking";
+type Line = { from: "you" | "genie"; text: string };
+
+const LABEL: Record<State, string> = { hidden: "", off: "Talk to Genie", asleep: "Say “Hey Genie”", listening: "I’m listening", thinking: "One moment", speaking: "Tap to stop me" };
+
+/** Kept on this device. */
+const kept = <T extends string>(key: string) => ({
+  get: () => { try { return localStorage.getItem(`genie.${key}`) as T | null; } catch { return null; } },
+  set: (value: T) => { try { localStorage.setItem(`genie.${key}`, value); } catch { /* Private browsing: ask again next time. */ } },
+});
+/** Whether Genie may wait for its name. */
+const wakeSetting = kept<"on" | "off">("wake");
+const languageSetting = kept<Language>("language");
+const savedLanguage = (): Language => LANGUAGES.find(([id]) => id === languageSetting.get())?.[0] ?? "en-IN";
+/** "Asha" for "Asha Demo". Empty without an account. */
+const firstName = () => session.get<Login>("login")?.person?.name.trim().split(/\s+/)[0]?.slice(0, 30) ?? "";
+
+/** The floating Genie. It lives in the layout, so a talk goes on while pages change. It never makes a sound before someone calls or taps it. */
+export function VoiceAgent() {
+  const router = useRouter();
+  const path = usePathname();
+  const [state, setState] = useState<State>("hidden");
+  const [lines, setLines] = useState<Line[]>([]);
+  const [asking, setAsking] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [wakes, setWakes] = useState(false);
+  const [settings, setSettings] = useState(false);
+  const [language, setLanguage] = useState<Language>("en-IN");
+  const tongue = useRef<Language>("en-IN");
+  const greeted = useRef(false);
+  /** Someone pressed stop: an answer that is still on its way stays silent. */
+  const hushed = useRef(false);
+  const orb = useRef<HTMLDivElement>(null);
+  const player = useRef<HTMLAudioElement | null>(null);
+  /** The talk that is going on. Aborting it silences everything that still runs. */
+  const talk = useRef<AbortController | null>(null);
+  const stopEar = useRef<() => void>(() => {});
+  const where = useRef(path);
+  where.current = path;
+
+  const level = useCallback((value: number) => orb.current?.style.setProperty("--level", String(value)), []);
+  /** Your words replace their own first draft, which appears while you speak. */
+  const say = (line: Line) => setLines((all) => [...(line.from === "you" && all.at(-1)?.from === "you" ? all.slice(0, -1) : all).slice(-3), line]);
+
+  const play = useCallback((url: string, signal: AbortSignal) => new Promise<void>((resolve) => {
+    if (signal.aborted) return resolve();
+    const audio = player.current ??= new Audio();
+    const done = () => { audio.onended = audio.onerror = audio.onpause = null; resolve(); };
+    signal.addEventListener("abort", () => { audio.pause(); done(); }, { once: true });
+    audio.onended = audio.onerror = audio.onpause = done;
+    audio.src = url;
+    // A browser may refuse sound before the first click. The words are on the screen as well.
+    audio.play().catch(done);
+  }), []);
+
+  /** A short soft tone: "I am listening". Not a word. */
+  const chime = useCallback(() => {
+    try {
+      const audio = new AudioContext();
+      const volume = audio.createGain();
+      volume.connect(audio.destination);
+      volume.gain.setValueAtTime(0.0001, audio.currentTime);
+      volume.gain.exponentialRampToValueAtTime(0.07, audio.currentTime + 0.02);
+      volume.gain.exponentialRampToValueAtTime(0.0001, audio.currentTime + 0.32);
+      for (const [at, pitch] of [[0, 660], [0.09, 990]] as const) { const tone = audio.createOscillator(); tone.frequency.value = pitch; tone.connect(volume); tone.start(audio.currentTime + at); tone.stop(audio.currentTime + 0.34); }
+      setTimeout(() => void audio.close(), 500);
+    } catch { /* The glow says the same. */ }
+  }, []);
+
+  const wake = useRef<(command: string) => void>(() => {});
+  const sleep = useCallback(() => {
+    talk.current?.abort();
+    talk.current = null;
+    level(0);
+    stopEar.current();
+    const waits = wakeSetting.get() === "on" && canWake();
+    setWakes(waits);
+    setState(waits ? "asleep" : "off");
+    if (waits) stopEar.current = waitForName(tongue.current, {
+      called: () => { chime(); setLines([]); setProblem(null); setSettings(false); setState("listening"); },
+      heard: (command) => wake.current(command),
+      blocked: () => { wakeSetting.set("off"); setWakes(false); setState("off"); setProblem("The microphone is blocked. Allow it in your browser’s address bar, then tap me."); },
+    });
+  }, [chime, level]);
+
+  /** Reads a text aloud, in the voice that fits its letters. False when the session has ended. */
+  const aloud = useCallback(async (text: string, signal: AbortSignal): Promise<boolean> => {
+    const login = session.get<Login>("login");
+    if (!login || signal.aborted) return true;
+    const letters = languageOf(text);
+    try {
+      const url = URL.createObjectURL(await speak(login.token, text, letters === "en-IN" ? tongue.current : letters));
+      await play(url, signal);
+      URL.revokeObjectURL(url);
+    } catch (error) {
+      if (error instanceof RequestError && error.status === 401) return false;
+      if (!signal.aborted) setProblem((error as Error).message);
+    }
+    return true;
+  }, [play]);
+  /** These two use the browser's own voice, because ours needs a login. */
+  const clip = useCallback(async (name: "login" | "unclear", signal: AbortSignal) => {
+    say({ from: "genie", text: PHRASES[tongue.current][name] });
+    setState("speaking");
+    await browserVoice(PHRASES[tongue.current][name], tongue.current, signal);
+  }, []);
+  const change = useCallback((next: Language) => { tongue.current = next; languageSetting.set(next); setLanguage(next); }, []);
+
+  /** Speaks, or goes to the login page. Returns whether the talk goes on. */
+  const deliver = useCallback(async (reply: Reply, signal: AbortSignal): Promise<boolean> => {
+    if (reply === "login") {
+      session.set("login", null);
+      // After the login, Genie answers the waiting wish, or says hello.
+      session.set("aloud", tongue.current);
+      bridge.page()?.expired();
+      if (where.current !== "/order") router.push("/order");
+      await clip("login", signal);
+      return false;
+    }
+    // After a login or a page change this is the first thing someone hears, so it starts with their name.
+    const name = greeted.current ? "" : firstName();
+    greeted.current = true;
+    const answer = (name && `${PHRASES[tongue.current].hi(name)} `) + ((reply !== "hello" && reply?.answer) || PHRASES[tongue.current].problem);
+    say({ from: "genie", text: answer });
+    setState("speaking");
+    if (!await aloud(answer, signal)) return deliver("login", signal);
+    return !signal.aborted && reply !== null;
+  }, [aloud, clip, router]);
+
+  /** Listens for one sentence. Null: nobody spoke. */
+  const listen = useCallback(async (signal: AbortSignal, again = true): Promise<string | "login" | null> => {
+    // Genie's own last word must not be heard as an answer.
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    if (signal.aborted) return null;
+    setState("listening");
+    const login = session.get<Login>("login");
+    if (!login) return canWake() ? dictate(tongue.current, signal, (text) => setLines([{ from: "you", text }])) : "login";
+    try {
+      const recording = await record(signal, level);
+      if (!recording || signal.aborted) return null;
+      setState("thinking");
+      return (await hear(login.token, recording, tongue.current)).text;
+    } catch (error) {
+      if (signal.aborted) return null;
+      if (error instanceof RequestError) {
+        if (error.status === 401) return "login";
+        if (error.code === "nothing_heard" || error.code === "voice_not_understood") {
+          if (!again) return null;
+          await clip("unclear", signal);
+          return listen(signal, false);
+        }
+        setProblem(error.message);
+      } else setProblem((error as Error).name === "NotAllowedError" ? "The microphone is blocked. Allow it in your browser’s address bar, then tap me." : "I can’t find a microphone. You can still type to me on the order page.");
+      return null;
+    }
+  }, [clip, level]);
+
+  /** Speak, then listen, until the person says goodbye or says nothing. */
+  const converse = useCallback(async (first: string, signal: AbortSignal, reply?: Reply) => {
+    let words: string | null = first;
+    let answer = reply;
+    const phrases = () => PHRASES[tongue.current];
+    // Whoever calls gets a greeting by name, but someone who already asked for something does not have to wait for it.
+    let hello: Promise<unknown> | null = null;
+    if ((reply === undefined || reply === "hello") && session.get("login")) {
+      const name = firstName();
+      if (words === "") {
+        const text = greeted.current ? phrases().again(name) : phrases().hello(name);
+        say({ from: "genie", text });
+        setState("speaking");
+        // An ended session shows here, before anyone has spoken in vain.
+        answer = await aloud(text, signal) ? undefined : "login";
+      } else if (!greeted.current) hello = aloud(phrases().moment(name), signal);
+      greeted.current = true;
+    }
+    while (!signal.aborted) {
+      if (answer === undefined) {
+        if (words === "") words = await listen(signal);
+        if (signal.aborted) return;
+        if (words === "login") answer = "login";
+        else if (words === null || words === "" || isGoodbye(words)) break;
+        else {
+          say({ from: "you", text: words });
+          const next = wantsLanguage(words);
+          if (next) { change(next); answer = { answer: PHRASES[next].hello(firstName()) }; continue; }
+          setState("thinking");
+          const page = bridge.page();
+          if (!page) {
+            // The order page picks the wish up, after a login if need be, and answers later.
+            session.set("wish", words);
+            session.set("aloud", tongue.current);
+            if (session.get("login")) { if (where.current !== "/order") router.push("/order"); return; }
+            answer = "login";
+          } else answer = await page.ask(words, tongue.current);
+        }
+      }
+      if (signal.aborted) return;
+      await hello;
+      hello = null;
+      if (!await deliver(answer ?? null, signal)) break;
+      answer = undefined;
+      words = "";
+    }
+    if (!signal.aborted) sleep();
+  }, [aloud, change, deliver, listen, router, sleep]);
+
+  const begin = useCallback((command: string, reply?: Reply) => {
+    stopEar.current();
+    talk.current?.abort();
+    hushed.current = false;
+    const mine = talk.current = new AbortController();
+    setProblem(null);
+    void converse(command, mine.signal, reply);
+  }, [converse]);
+  wake.current = (command) => { setState("listening"); begin(command); };
+
+  useEffect(() => {
+    if (typeof MediaRecorder === "undefined" || !navigator.mediaDevices) return;
+    let gone = false;
+    tongue.current = savedLanguage();
+    setLanguage(tongue.current);
+    call<{ available: boolean }>("/voice", null).then(({ available }) => { if (available && !gone) sleep(); }).catch(() => {});
+    return () => { gone = true; stopEar.current(); talk.current?.abort(); };
+  }, [sleep]);
+  useEffect(() => bridge.onLateReply((reply) => { if (!hushed.current) begin("", reply); }), [begin]);
+
+  const tap = () => {
+    setProblem(null);
+    setSettings(false);
+    if (state !== "off" && state !== "asleep") { hushed.current = true; return sleep(); }
+    if (wakeSetting.get() === null && canWake()) return setAsking(true);
+    setLines([]);
+    chime();
+    begin("");
+  };
+  const choose = (value: "on" | "off") => { wakeSetting.set(value); setWakes(value === "on"); setAsking(false); setLines([]); chime(); begin(""); };
+  const toggle = () => { wakeSetting.set(wakes ? "off" : "on"); sleep(); };
+  // The ear waits in the chosen language, so it starts again.
+  const pick = (next: Language) => { change(next); if (state === "asleep") sleep(); };
+  const tongues = <div className="tongues" role="group" aria-label="Language">{LANGUAGES.map(([id, label]) => <button key={id} lang={id} aria-pressed={language === id} onClick={() => pick(id)}>{label}</button>)}</div>;
+
+  if (state === "hidden") return null;
+  const awake = state === "listening" || state === "thinking" || state === "speaking";
+  return (
+    <div className={`agent is-${state}`} ref={orb}>
+      {awake && <i className="aura" aria-hidden="true" />}
+      {asking && <section className="agent-card" role="dialog" aria-label="Turn on Hey Genie">
+        <h2>Shall I wait for “Hey Genie”?</h2>
+        <p>Then you can call me without touching anything. I stay silent until you do. While I wait, your browser may send what the microphone hears to its maker, such as Google.</p>
+        {tongues}
+        <div><button className="yes" onClick={() => choose("on")}>Yes, wait for my call</button><button onClick={() => choose("off")}>No, only when I tap</button></div>
+      </section>}
+      {settings && !awake && !asking && <section className="agent-card" role="dialog" aria-label="Genie settings">
+        <h2>Genie’s language</h2>
+        {tongues}
+        {canWake() && <><h2>Wait for “Hey Genie”</h2><div><button aria-pressed={wakes} className={wakes ? "yes" : ""} onClick={toggle}>{wakes ? "On. Tap to turn off" : "Off. Tap to turn on"}</button></div></>}
+        <p>Your voice is written down, and answers are spoken, by Sarvam AI. We do not keep recordings.</p>
+      </section>}
+      {!asking && !settings && (awake || problem) && <section className="agent-card" aria-live="polite" aria-label="Talk with Genie">
+        {problem && <p className="problem">{problem}</p>}
+        {lines.map((line, i) => <p key={i} className={line.from}>{line.from === "genie" ? <Bold text={line.text} /> : `“${line.text}”`}</p>)}
+        {lines.length === 0 && state === "listening" && <ul>{PHRASES[language].ideas.map((idea) => <li key={idea}>“{idea}”</li>)}</ul>}
+      </section>}
+      <button className="orb" onClick={tap} aria-label={awake ? "Stop Genie" : "Talk to Genie"}><i /><i /><i /><b /></button>
+      <p className="agent-label"><span>{LABEL[state]}</span>{!awake && !asking && <button aria-expanded={settings} onClick={() => setSettings(!settings)}>{settings ? "Close" : "Settings"}</button>}</p>
+    </div>
+  );
+}

@@ -7,7 +7,12 @@ import type { Candidate } from "./models.ts";
 import type { SpendingCaps } from "./model-step.ts";
 import { PROMPT_VERSION, runTurn } from "./turn.ts";
 
-const chatInput = z.object({ conversation_id: z.uuid().optional(), message: z.string().trim().min(1).max(1_000) });
+const chatInput = z.object({
+  conversation_id: z.uuid().optional(),
+  message: z.string().trim().min(1).max(1_000),
+  /** Set when the person talks to Genie: the language they chose. */
+  spoken: z.enum(["en-IN", "hi-IN", "te-IN"]).optional(),
+});
 
 /** For each account, and for each address without a valid token. */
 const PER_MINUTE = { max: 20, timeWindow: "1 minute" };
@@ -60,7 +65,7 @@ export function registerChat(app: FastifyInstance, options: { contextFor: (autho
     };
     try {
       await runTurn({
-        context, conversationId: input.conversation_id, text: input.message, candidates: options.candidates, caps: options.caps, signal: left.signal, emit: send,
+        context, conversationId: input.conversation_id, text: input.message, spoken: input.spoken, candidates: options.candidates, caps: options.caps, signal: left.signal, emit: send,
         onModelCall: (call) => {
           const details = { ...call, promptVersion: PROMPT_VERSION, commit: options.commit };
           if (call.errorClass) request.log.warn(details, "model call failed");

@@ -28,13 +28,15 @@ async function start(reply: () => Promise<Response>, caps: SpendingCaps = DEFAUL
 const usage = async () => (await db.select().from(schema.providerUsage)).at(-1)!;
 
 it("turns a recording into text, and only that", async () => {
-  const { hear, sent, lines, app } = await start(answer(200, { transcript: " yes, order it ", language_code: "en-IN" }));
+  const { hear, post, sent, lines, app } = await start(answer(200, { transcript: " yes, order it ", language_code: "en-IN" }));
   const heard = await hear();
   expect([heard.statusCode, heard.json()]).toEqual([200, { text: "yes, order it", language: "en-IN" }]);
   const form = sent[0]!.init.body as FormData;
   expect(sent[0]!.url).toBe("https://api.sarvam.ai/speech-to-text");
   expect([form.get("model"), form.get("mode"), form.get("language_code"), (form.get("file") as File).type]).toEqual(["saaras:v4", "transcribe", "unknown", "audio/webm"]);
   expect(await usage()).toMatchObject({ provider: "sarvam", model: "saaras:v4", costMicroUsd: HEARING_COST, errorClass: null });
+  await post("hear?language=te-IN", Buffer.from("sound"), "audio/webm");
+  expect((sent[1]!.init.body as FormData).get("language_code")).toBe("te-IN");
   // A spoken yes approves nothing: no message was sent and no confirmation exists.
   expect(await db.select().from(schema.chatMessage)).toEqual([]);
   expect(await db.select().from(schema.confirmation)).toEqual([]);
@@ -47,7 +49,7 @@ it("reads an answer aloud, without marks or contact details", async () => {
   const spoken = await post("speak", { text: "**Pav Bhaji** is ₹114.\nWrite to asha@example.com", language: "hi-IN" });
   expect([spoken.statusCode, spoken.headers["content-type"], spoken.body]).toEqual([200, "audio/mpeg", "mp3"]);
   const body = JSON.parse(sent[0]!.init.body as string);
-  expect(body).toEqual({ text: "Pav Bhaji is ₹114. Write to [email removed]", language_code: "hi-IN", model: "bulbul:v4-flash", output_audio_codec: "mp3" });
+  expect(body).toEqual({ text: "Pav Bhaji is 114 rupees. Write to [email removed]", language_code: "hi-IN", model: "bulbul:v4-flash", output_audio_codec: "mp3" });
   expect(await usage()).toMatchObject({ characters: body.text.length, costMicroUsd: speakingCost(body.text.length) });
   await app.close();
 });
@@ -56,7 +58,7 @@ it("stops at a sentence when an answer is long", () => {
   const text = forSpeaker("This is one sentence of the answer. ".repeat(20));
   expect(text.length).toBeLessThanOrEqual(400);
   expect(text).toMatch(/answer\.$/);
-  expect(forSpeaker("My picks:\n- Pav Bhaji, ₹114\nWhich one?")).toBe("My picks: Pav Bhaji, ₹114. Which one?");
+  expect(forSpeaker("My picks:\n- Pav Bhaji, ₹114\nWhich one?")).toBe("My picks: Pav Bhaji, 114 rupees. Which one?");
 });
 
 it.each([[402, 503, "voice_no_credit"], [429, 503, "voice_busy"], [403, 503, "voice_auth"], [400, 422, "voice_not_understood"], [500, 503, "voice_unavailable"]])("says what to do when Sarvam answers %i", async (theirs, ours, code) => {
@@ -79,7 +81,7 @@ it("refuses strangers, silence, other files, large recordings and floods before 
   expect((await post("speak", { text: "" })).statusCode).toBe(400);
   expect(sent).toHaveLength(0);
   expect((await hear()).json().error.code).toBe("nothing_heard");
-  const codes = await Promise.all(Array.from({ length: 14 }, () => hear().then((r) => r.statusCode)));
+  const codes = await Promise.all(Array.from({ length: 32 }, () => hear().then((r) => r.statusCode)));
   expect(codes).toContain(429);
   await app.close();
 });

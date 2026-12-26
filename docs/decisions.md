@@ -48,6 +48,8 @@ Limit: it reads English. In other languages the AI decides, and an order still n
 
 **TD-51, TD-52: The server checks every answer.** Real models invented sizes and called 8 of 22 dishes "the full menu". The server now writes menus itself and compares names, sizes, prices, totals and offers with its own data. If something does not match, the person sees the server's facts. Limit: it compares names and numbers, not meaning.
 
+**TD-63: Genie promises only what the service does.** It once promised an SMS, a spicier dish and a cancellation fee. None exist, so code replaces such sentences. It also looks up whether an order can still be cancelled, and suggests at most three dishes.
+
 **TD-61: The order status in an answer must be true.** "On its way" is replaced when the order was only placed. 7 of 61 real answers did this.
 
 **TD-55: A privacy filter stands before every AI call.** Only listed fields go out. The saved address becomes `[saved address]`, and email addresses and phone numbers are removed. It is less exposure, not anonymity.
@@ -92,7 +94,9 @@ Limit: it reads English. In other languages the AI decides, and an order still n
 
 ## Later
 
-**TD-10, TD-27, TD-60: Voice is a bonus and comes after text.** The plan uses Sarvam AI; see [voice-plan.md](voice-plan.md).
+**TD-10, TD-27, TD-60: Voice is a bonus and comes after text.** It uses Sarvam AI; see [voice.md](voice.md).
+
+**TD-64: Voice only fills the message box.** The person reads the words and presses Send. So a voice in the background can never say "yes" to an order.
 
 ## Replaced
 

@@ -6,7 +6,7 @@ import type { ModelMessage } from "ai";
  * yes counts, and only as the answer to a preview whose total the person has just been shown.
  */
 const YES = new Set(["yes", "yep", "yeah", "yup", "approve", "approved", "confirm", "confirmed"]);
-const POLITE = new Set("i please place order it this that the my now go ahead do and ok okay sure thanks thank you genie looks good correct".split(" "));
+const POLITE = new Set("i please place order it this that the my now go ahead goahead do and ok okay sure thanks thank you genie looks good correct".split(" "));
 
 export function saysYes(text: string): boolean {
   if (text.includes("?")) return false;

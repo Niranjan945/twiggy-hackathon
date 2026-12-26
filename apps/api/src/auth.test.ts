@@ -76,6 +76,15 @@ it("stops guessing one person's password, without locking out others", async () 
   expect((await logIn(b.email)).status).toBe(200);
 });
 
+it("does not count right passwords as guesses, so a demo account can be shared", async () => {
+  const { email } = await signUp();
+  for (let i = 0; i < 12; i++) expect((await logIn(email)).status).toBe(200);
+  for (let i = 0; i < 9; i++) expect((await logIn(email, "guess")).status).toBe(401);
+  expect((await logIn(email)).status).toBe(200);
+  const together = await Promise.all(Array.from({ length: 5 }, () => logIn(email, "guess")));
+  expect(together.map((r) => r.status).sort()).toEqual([401, 429, 429, 429, 429]);
+});
+
 it("ends only the session that logs out, and every session of a closed account", async () => {
   const { email, token } = await signUp();
   const second = (await logIn(email)).body.token;

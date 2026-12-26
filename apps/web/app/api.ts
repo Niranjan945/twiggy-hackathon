@@ -29,13 +29,13 @@ export class RequestError extends Error {
   }
 }
 
-async function send(path: string, token: string | null, body?: object, method = body ? "POST" : "GET"): Promise<Response> {
+async function send(path: string, token: string | null, body?: object | Blob, method = body ? "POST" : "GET"): Promise<Response> {
   let response: Response;
   try {
     response = await fetch(`/api${path}`, {
       method,
-      headers: { ...(token && { authorization: `Bearer ${token}` }), ...(body && { "content-type": "application/json" }) },
-      ...(body && { body: JSON.stringify(body) }),
+      headers: { ...(token && { authorization: `Bearer ${token}` }), ...(body && { "content-type": body instanceof Blob ? body.type : "application/json" }) },
+      ...(body && { body: body instanceof Blob ? body : JSON.stringify(body) }),
     });
   } catch {
     throw new RequestError(503, "offline", "No connection. Please try again.");
@@ -47,13 +47,23 @@ async function send(path: string, token: string | null, body?: object, method = 
 
 export const call = async <T>(path: string, token: string | null, body?: object, method?: "PUT"): Promise<T> => (await send(path, token, body, method)).json() as Promise<T>;
 
+/** Speech to text. The recording is not kept. */
+export const hear = async (token: string, recording: Blob) => (await send("/voice/hear", token, recording)).json() as Promise<{ text: string; language: string | null }>;
+export const speak = async (token: string, text: string, language: string | null) => (await send("/voice/speak", token, { text, language })).blob();
+
 type Profile = { name: string; email: string; diet: Diet; allergens: string[]; city: string; address: string | null; default_budget: number | null };
 const loginOf = (token: string, { name, email, address, default_budget, diet, allergens, city }: Profile): Login =>
   ({ token, rules: { diet, allergens, city, budget: default_budget }, person: { name, email, address } });
 
 /** The saved profile decides, not what this browser remembers. */
 export async function logIn(input: { email: string; password: string }): Promise<Login> {
-  const { token } = await call<{ token: string }>("/auth/login", null, input);
+  const enter = (password: string) => call<{ token: string }>("/auth/login", null, { email: input.email.trim(), password });
+  const { token } = await enter(input.password).catch((error: unknown) => {
+    // A copied password often brings a space along.
+    const trimmed = input.password.trim();
+    if (error instanceof RequestError && error.status === 401 && trimmed && trimmed !== input.password) return enter(trimmed);
+    throw error;
+  });
   return loginOf(token, await call<Profile>("/profile", token));
 }
 const profileOf = ({ budget, ...rules }: Rules, address: string | null) => ({ ...rules, address, default_budget: budget });

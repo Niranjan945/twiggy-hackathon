@@ -9,6 +9,8 @@ import { ApiError, errorBody, toApiError } from "./errors.ts";
 import { logFailure, registerMcp } from "./mcp.ts";
 import type { Context } from "./operations.ts";
 import { registerRoutes } from "./routes.ts";
+import { registerVoice } from "./voice/route.ts";
+import type { speechFromEnv } from "./voice/sarvam.ts";
 
 type Options = {
   /** A stream receives the log lines instead of the console, for tests. */
@@ -28,11 +30,13 @@ type Options = {
   /** AI models for the chat, best first. Without any, the chat says it is unavailable and everything else works. */
   candidates?: Candidate[];
   caps?: SpendingCaps;
+  /** Without it, the website shows no microphone. */
+  speech?: ReturnType<typeof speechFromEnv>;
   /** The deployed Git commit, for the logs. */
   commit?: string;
 };
 
-export function buildApp({ logger = false, checkDatabase, db, allowedOrigins = [], trustedProxies = [], simulatorSpeed = 1, tokensPerMinute = 60, candidates = [], caps = DEFAULT_CAPS, commit = "unknown" }: Options = {}) {
+export function buildApp({ logger = false, checkDatabase, db, allowedOrigins = [], trustedProxies = [], simulatorSpeed = 1, tokensPerMinute = 60, candidates = [], caps = DEFAULT_CAPS, speech, commit = "unknown" }: Options = {}) {
   const app = Fastify({ logger, trustProxy: trustedProxies.length > 0 && trustedProxies, bodyLimit: 64 * 1024 });
 
   app.setErrorHandler((error, request, reply) => {
@@ -73,6 +77,7 @@ export function buildApp({ logger = false, checkDatabase, db, allowedOrigins = [
       registerRoutes(api, { db, contextFor, tokensPerMinute });
       registerMcp(api, { contextFor, allowedOrigins });
       registerChat(api, { contextFor, candidates, caps, commit });
+      registerVoice(api, { contextFor, caps, speech });
     });
   }
   return app;

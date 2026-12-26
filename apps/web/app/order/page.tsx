@@ -9,7 +9,7 @@ import { bridge, type Reply } from "../voice/bridge";
 import type { Language } from "../voice/phrases";
 import { Logo, plain, rupees } from "../ui";
 import { ConfirmDialog, type Question } from "./ConfirmDialog";
-import { Chat, type Entry } from "./Chat";
+import { Chat, Composer, doingNow, Reply as Answer, type Entry } from "./Chat";
 import { FoodPanel, NO_FILTERS, Search, type Filters, type View } from "./Food";
 import { Setup } from "./Setup";
 import { CartCard, Receipt, Track } from "./OrderPanel";
@@ -51,10 +51,11 @@ const RETRY_MS = 5_000;
 const SPICE = { "": {}, mild: { max_spice: "2" }, hot: { min_spice: "3" } };
 
 function Shop({ token, rules, person, onEnd, onEdit }: Login & { onEnd: () => void; onEdit: (warning: string) => void }) {
-  const [tab, showTab] = useState<"genie" | "food" | "order">("food");
-  /** On a wide screen the food stays, and this is what stands beside it. */
-  const [side, setSide] = useState<"genie" | "order">("genie");
-  const setTab = useCallback((next: "genie" | "food" | "order") => { showTab(next); if (next !== "food") setSide(next); }, []);
+  /** What slides in from the right. Nothing, most of the time: the food has the page to itself. */
+  const [drawer, setDrawer] = useState<"chat" | "order" | null>(null);
+  /** The answer to a typed message. A spoken one is read aloud instead. */
+  const [answer, setAnswer] = useState<string | null>(null);
+  const [typed, setTyped] = useState(false);
   const [entries, setEntries] = useState<Entry[]>([]);
   const [view, setView] = useState<View | null>(null);
   const [filters, setFilters] = useState(NO_FILTERS);
@@ -110,7 +111,7 @@ function Shop({ token, rules, person, onEnd, onEdit }: Login & { onEnd: () => vo
     const query = new URLSearchParams({ query: next.cuisine || next.query, sort: next.sort, limit: "10", ...SPICE[next.spice] });
     return load<SearchResult>(`/restaurants?${query}`, (results) => ({ kind: "results", by: "you", results }), { kind: "refused" });
   }, [load]);
-  const openMenu = (id: string) => { setTab("food"); void load<Menu>(`/restaurants/${encodeURIComponent(id)}/menu`, (menu) => ({ kind: "menu", menu })); };
+  const openMenu = (id: string) => { setDrawer(null); void load<Menu>(`/restaurants/${encodeURIComponent(id)}/menu`, (menu) => ({ kind: "menu", menu })); };
 
   const refreshCart = useCallback(async () => setCart(await call<Cart>("/cart", token)), [token]);
   const refreshOrder = useCallback(async () => {
@@ -124,7 +125,8 @@ function Shop({ token, rules, person, onEnd, onEdit }: Login & { onEnd: () => vo
   /** Sends a message. Returns what the voice agent should read aloud. */
   const say = async (message: string, spoken?: Language): Promise<Reply> => { let reply: Reply = null; await run(async () => {
     setThinking(true);
-    setSide("genie");
+    setAnswer(null);
+    setTyped(!spoken);
     add({ from: "you", text: message });
     try { await chat(token, { message, conversation_id: conversation.current, spoken }, (event) => { if (event.type === "text") reply = { answer: event.text }; if (event.type === "error") reply = { answer: event.error.message }; onEvent(event); }); } catch (error) {
       if (error instanceof RequestError && error.status === 401) {
@@ -142,7 +144,7 @@ function Shop({ token, rules, person, onEnd, onEdit }: Login & { onEnd: () => vo
       setEntries((all) => all.map((e) => (e.from === "tool" && e.status === "running" ? { ...e, status: "failed", reason: "No answer came back." } : e)));
       await refreshCart();
     }
-  }); return reply; };
+  }); if (!spoken && reply !== null && typeof reply === "object") setAnswer((reply as { answer: string }).answer); return reply; };
   const sayNow = useRef(say);
   sayNow.current = say;
   useEffect(() => bridge.serve({ ask: (text, language) => sayNow.current(text, language), expired: onEnd }), [onEnd]);
@@ -165,11 +167,16 @@ function Shop({ token, rules, person, onEnd, onEdit }: Login & { onEnd: () => vo
     void search({ ...NO_FILTERS, cuisine: browse ?? "" });
     const aloud = session.get<Language>("aloud") ?? undefined;
     session.set("aloud", null);
-    if (wish) { setTab("genie"); void say(wish, aloud).then((reply) => { if (aloud) bridge.lateReply(reply); }); }
+    if (wish) { void say(wish, aloud).then((reply) => { if (aloud) bridge.lateReply(reply); }); }
     else if (aloud) bridge.lateReply("hello");
   });
   useEffect(() => { if (started.current && !thinking) session.set("chat", { id: conversation.current, entries: entries.slice(-30).map((e) => (e.from === "tool" ? { ...e, results: undefined, menu: undefined } : e)) }); }, [entries, thinking]);
-  useEffect(() => { if (preview) setTab("order"); }, [preview, setTab]);
+  useEffect(() => { if (preview) setDrawer("order"); }, [preview]);
+  useEffect(() => {
+    const close = (e: KeyboardEvent) => { if (e.key === "Escape" && !document.querySelector("dialog[open]")) setDrawer(null); };
+    addEventListener("keydown", close);
+    return () => removeEventListener("keydown", close);
+  }, []);
   useEffect(() => {
     if (!notice || notice.bad) return;
     const timer = setTimeout(() => setNotice(null), 3_500);
@@ -199,7 +206,6 @@ function Shop({ token, rules, person, onEnd, onEdit }: Login & { onEnd: () => vo
     })();
     return () => left.abort();
   }, [moving, token, refreshOrder, setOrder]);
-  useEffect(() => { if (moving) setSide("order"); }, [moving]);
   const told = useRef<{ id: string; status: string } | null>(null);
   useEffect(() => {
     if (!order) return;
@@ -207,7 +213,7 @@ function Shop({ token, rules, person, onEnd, onEdit }: Login & { onEnd: () => vo
     told.current = { id: order.order_id, status: order.status };
     // Not on opening the page: only what changes while someone is here is news.
     const news = before?.id === order.order_id && before.status !== order.status ? NEWS[order.status]?.(order.restaurant) : undefined;
-    if (news) setEntries((all) => [...all, { from: "genie", text: news }]);
+    if (news) { setEntries((all) => [...all, { from: "genie", text: news }]); setNotice({ text: news, bad: false }); }
   }, [order]);
 
   function onEvent(event: ChatEvent) {
@@ -227,19 +233,18 @@ function Shop({ token, rules, person, onEnd, onEdit }: Login & { onEnd: () => vo
       return all.map((e, i) => (i === at && e.from === "tool" ? { ...e, status, results: found, menu, reason } : e));
     });
     if (status !== "succeeded") return;
-    if (found) { setFilters(NO_FILTERS); show({ kind: "results", by: "genie", results: found }); setTab("food"); }
-    if (menu) { show({ kind: "menu", menu }); setTab("food"); }
+    if (found) { setFilters(NO_FILTERS); show({ kind: "results", by: "genie", results: found }); setDrawer(null); }
+    if (menu) { show({ kind: "menu", menu }); setDrawer(null); }
     if (event.name === "add_to_cart") { setCart(result as Cart); setPreview(null); }
-    if (event.name === "view_cart") { setCart(result as Cart); setTab("order"); }
+    if (event.name === "view_cart") { setCart(result as Cart); setDrawer("order"); }
     if (event.name === "preview_order") setPreview(result as Preview);
-    if (event.name === "place_order") { setPreview(null); void refreshOrder(); setTab("order"); }
+    if (event.name === "place_order") { setPreview(null); void refreshOrder(); setDrawer("order"); }
     if (event.name === "track_order" || event.name === "cancel_order") setOrder(result as Order);
   }
 
   const setQuantity = (dish_id: string, name: string, quantity: number, replace_cart = false) => run(async () => {
     const panel = document.activeElement?.closest("main, aside");
     if (panel) place.current = { panel, dish: dish_id };
-    setSide("order");
     const had = preview !== null;
     setPreview(null);
     try {
@@ -276,37 +281,45 @@ function Shop({ token, rules, person, onEnd, onEdit }: Login & { onEnd: () => vo
   });
 
   const count = cart?.items.reduce((sum, i) => sum + i.quantity, 0) ?? 0;
-  const lastSaid = entries.findLast((e) => e.from === "genie");
-  // That answer holds a whole menu, which the food panel shows by itself.
-  const saidMenu = entries.findLast((e) => e.from === "tool")?.name === "get_menu";
   const losses = [count > 0 && "empties your cart", moving && "stops showing your current order here"].filter(Boolean).join(" and ");
   const summary = [rules.diet === "nonveg" ? "Veg and non-veg" : DIETS.find(([d]) => d === rules.diet)![1], ...rules.allergens.map((a) => `no ${plain(a)}`), rules.budget ? `up to ${rupees(rules.budget)}` : "no budget limit"].join(", ");
   return (
-    <div className={`shop on-${tab} side-${side}`}>
+    <div className={`shop ${drawer ? "open" : ""}`}>
       <header>
         <Link href="/" aria-label="Twiggy Genie, home"><Logo /></Link>
         <nav className="links" aria-label="Main">
           <Link href="/">Home</Link>
-          <button onClick={() => { setTab("food"); void search(NO_FILTERS); }}>Restaurants</button>
-          <button onClick={() => setTab("order")}>My order</button>
+          <button onClick={() => { setDrawer(null); void search(NO_FILTERS); }}>Restaurants</button>
           {together && <Link href={`/group/${together}`}>Group order</Link>}
+          <button className="to-chat" aria-expanded={drawer === "chat"} onClick={() => { setAnswer(null); setDrawer(drawer === "chat" ? null : "chat"); }}>Chat</button>
         </nav>
-        <Search value={filters.query} onSearch={(query) => { setTab("food"); void search({ ...filters, query, cuisine: "" }); }} />
+        <Search value={filters.query} onSearch={(query) => { setDrawer(null); void search({ ...filters, query, cuisine: "" }); }} />
         <button className="rules" onClick={() => onEdit(losses && !person ? `Saving new rules ${losses}.` : "")}><strong>{person ? `${person.name}, ${rules.city}` : rules.city}</strong><span>{summary}</span><em>{person ? "Account" : "Change"}</em></button>
       </header>
-      <Chat entries={entries} thinking={thinking} blocked={busy} onSay={(text) => void say(text)} onShow={(results) => { show({ kind: "results", by: "genie", results }); setTab("food"); }} onMenu={(menu) => { show({ kind: "menu", menu }); setTab("food"); }} />
-      <main><FoodPanel view={view} filters={filters} cuisines={cuisines} loading={loading} cart={cart} busy={busy} city={rules.city} said={lastSaid?.from === "genie" && !thinking && !saidMenu ? lastSaid.text : null}
+      <main><FoodPanel view={view} filters={filters} cuisines={cuisines} loading={loading} cart={cart} busy={busy} city={rules.city}
         now={now} onGroup={startGroup} onFilter={search} onMenu={openMenu} onBack={() => (lastResults.current ? show(lastResults.current) : void search(filters))} onChoose={(d, n) => setQuantity(d.dish_id, d.name, n)} onRetry={() => search(filters)} /></main>
-      <aside aria-label="Your order">
-        {together && !preview && <Link className="button quiet together" href={`/group/${together}`}>Back to your group order</Link>}
-        {preview && <Receipt key={preview.confirmation_id} preview={preview} busy={busy} onApprove={approve} onReview={review} onClose={() => setPreview(null)} />}
-        {!preview && order && moving && <Track order={order} busy={busy} stale={stale} onCancel={cancel} onRefresh={refreshOrder} />}
-        {!preview && <CartCard cart={cart} busy={busy} onQuantity={setQuantity} onReview={review} onMenu={openMenu} />}
-        {!preview && order && !moving && <Track order={order} busy={busy} stale={false} onCancel={cancel} onRefresh={refreshOrder} />}
+      <aside className="drawer" aria-label="Your order" hidden={drawer !== "order"}>
+        <header><h2>My order</h2><button onClick={() => setDrawer(null)}>Close</button></header>
+        <div className="inside">
+          {together && !preview && <Link className="button quiet" href={`/group/${together}`}>Back to your group order</Link>}
+          {preview && <Receipt key={preview.confirmation_id} preview={preview} busy={busy} onApprove={approve} onReview={review} onClose={() => setPreview(null)} />}
+          {!preview && order && moving && <Track order={order} busy={busy} stale={stale} onCancel={cancel} onRefresh={refreshOrder} />}
+          {!preview && <CartCard cart={cart} busy={busy} onQuantity={setQuantity} onReview={review} onMenu={openMenu} />}
+          {!preview && order && !moving && <Track order={order} busy={busy} stale={false} onCancel={cancel} onRefresh={refreshOrder} />}
+        </div>
       </aside>
-      <nav className="tabs" aria-label="Sections">
-        {([["genie", "Genie"], ["food", "Food"], ["order", "My order"]] as const).map(([id, label]) => <button key={id} className={`to-${id}`} aria-current={tab === id ? "page" : undefined} onClick={() => setTab(id)}>{label}{id === "order" && count > 0 && <b aria-label={`${count} in the cart`}>{count}</b>}</button>)}
-      </nav>
+      <section className="drawer" aria-label="Chat with Genie" hidden={drawer !== "chat"}>
+        <header><h2>Chat with Genie</h2><button onClick={() => setDrawer(null)}>Close</button></header>
+        <Chat entries={entries} thinking={thinking} blocked={busy} onSay={(text) => void say(text)} onShow={(results) => { show({ kind: "results", by: "genie", results }); setDrawer(null); }} onMenu={(menu) => { show({ kind: "menu", menu }); setDrawer(null); }} />
+      </section>
+      <div className="dock">
+        {drawer !== "chat" && <Answer doing={thinking && typed ? doingNow(entries) : null} answer={answer} onOpen={() => { setAnswer(null); setDrawer("chat"); }} onClose={() => setAnswer(null)} />}
+        <Composer blocked={busy} onSay={(text) => void say(text)} />
+        <button className={`basket ${count > 0 || moving ? "full" : ""}`} aria-expanded={drawer === "order"} onClick={() => setDrawer(drawer === "order" ? null : "order")}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8.5h14l-1.2 11.2H6.2zM8.5 8.5V7a3.5 3.5 0 0 1 7 0v1.5" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinejoin="round" /></svg>
+          <span>{count === 0 && moving ? "Track order" : "My order"}</span>{count > 0 && <b key={count} aria-label={`${count} in the cart`}>{count}</b>}
+        </button>
+      </div>
       <div className="toast" role={notice?.bad ? "alert" : "status"}>{notice && <p className={notice.bad ? "bad" : ""}>{notice.text}{notice.bad && <button onClick={() => setNotice(null)}>Dismiss</button>}</p>}</div>
       {question && <ConfirmDialog key={question.title} question={question} onClose={() => setQuestion(null)} />}
     </div>

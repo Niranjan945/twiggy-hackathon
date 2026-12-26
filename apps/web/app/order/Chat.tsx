@@ -10,30 +10,46 @@ const TOOL_TEXT: Record<string, [doing: string, done: string]> = {
 };
 const IDEAS = ["What should I eat right now?", "Kuch teekha dikhao 300 ke andar", "A dessert, please", "What’s in my cart?"];
 
+/** The whole conversation. It stays closed until someone wants to read it. */
 export function Chat({ entries, thinking, blocked, onSay, onShow, onMenu }: { entries: Entry[]; thinking: boolean; blocked: boolean; onSay: (text: string) => void; onShow: (results: SearchResult) => void; onMenu: (menu: Menu) => void }) {
-  const [text, setText] = useState("");
   const list = useRef<HTMLDivElement>(null);
-  const send = () => { if (!text.trim() || blocked) return; onSay(text.trim()); setText(""); };
   useEffect(() => { list.current?.scrollTo({ top: list.current.scrollHeight }); }, [entries, thinking]);
   return (
-    <section className="genie" aria-label="Genie">
-      <div className="messages" ref={list} role="log" aria-label="Conversation" tabIndex={0}>
-        {entries.length === 0 && <div className="start">
-          <h2>Ask Genie</h2>
-          <p>Describe a craving, a price or a spice level. What Genie finds shows up on the menu.</p>
-          <ul>{IDEAS.map((idea) => <li key={idea}><button disabled={blocked} onClick={() => onSay(idea)}>{idea}</button></li>)}</ul>
-        </div>}
-        {entries.map((entry, i) => entry.from === "tool" ? <Step key={i} entry={entry} onShow={onShow} onMenu={onMenu} />
-          : <p key={i} className={`bubble ${entry.from === "genie" ? "" : entry.from}`}><span className="hidden">{entry.from === "you" ? "You: " : "Genie: "}</span>{entry.from === "genie" ? <Bold text={entry.text} /> : entry.text}</p>)}
-        {thinking && <p className="thinking"><i /><i /><i /><span className="hidden">Genie is working</span></p>}
-      </div>
-      <form className="composer" onSubmit={(e) => { e.preventDefault(); send(); }}>
-        <input aria-label="Message to Genie" placeholder="Tell Genie what you want" value={text} maxLength={1000} onChange={(e) => setText(e.target.value)} />
-        <button disabled={blocked || !text.trim()}>Send</button>
-      </form>
+    <div className="messages" ref={list} role="log" aria-label="Conversation" tabIndex={0}>
+      {entries.length === 0 && <div className="start">
+        <p>Describe a craving, a price or a spice level. What Genie finds shows up on the menu.</p>
+        <ul>{IDEAS.map((idea) => <li key={idea}><button disabled={blocked} onClick={() => onSay(idea)}>{idea}</button></li>)}</ul>
+      </div>}
+      {entries.map((entry, i) => entry.from === "tool" ? <Step key={i} entry={entry} onShow={onShow} onMenu={onMenu} />
+        : <p key={i} className={`bubble ${entry.from === "genie" ? "" : entry.from}`}><span className="hidden">{entry.from === "you" ? "You: " : "Genie: "}</span>{entry.from === "genie" ? <Bold text={entry.text} /> : entry.text}</p>)}
+      {thinking && <p className="thinking"><i /><i /><i /><span className="hidden">Genie is working</span></p>}
+    </div>
+  );
+}
+
+/** Stands in the bar at the foot of the page, next to the microphone. */
+export function Composer({ blocked, onSay }: { blocked: boolean; onSay: (text: string) => void }) {
+  const [text, setText] = useState("");
+  return (
+    <form className="composer" onSubmit={(e) => { e.preventDefault(); if (!text.trim() || blocked) return; onSay(text.trim()); setText(""); }}>
+      <input aria-label="Message to Genie" placeholder="Ask Genie for anything" value={text} maxLength={1000} onChange={(e) => setText(e.target.value)} />
+      {text.trim() && <button disabled={blocked} aria-label="Send" title="Send"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M12.5 6l6 6-6 6" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" /></svg></button>}
+    </form>
+  );
+}
+
+/** What Genie is doing for a typed message, and then the answer. Closed with one tap. */
+export function Reply({ doing, answer, onOpen, onClose }: { doing: string | null; answer: string | null; onOpen: () => void; onClose: () => void }) {
+  if (!doing && !answer) return null;
+  return (
+    <section className="reply" aria-label="Genie’s answer">
+      {doing ? <p className="thinking" role="status"><i /><i /><i /><span>{doing}</span></p> : <><p role="status"><Bold text={answer!} /></p>
+        <div><button onClick={onOpen}>See the chat</button><button onClick={onClose}>Close</button></div></>}
     </section>
   );
 }
+/** The step that runs now, in words. */
+export const doingNow = (entries: Entry[]) => { const last = entries.at(-1); return last?.from === "tool" && last.status === "running" ? `${TOOL_TEXT[last.name]?.[0] ?? "Working"}…` : "Thinking…"; };
 
 function Step({ entry: { name, status, reason, results, menu }, onShow, onMenu }: { entry: Extract<Entry, { from: "tool" }>; onShow: (results: SearchResult) => void; onMenu: (menu: Menu) => void }) {
   const [doing, done] = TOOL_TEXT[name] ?? ["Working", "Done"];

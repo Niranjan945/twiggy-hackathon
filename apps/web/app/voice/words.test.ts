@@ -1,11 +1,27 @@
 import { expect, it } from "vitest";
-import { calledWith, isGoodbye, languageOf, wantsLanguage } from "./words.ts";
+import { calledIn, calledWith, isGoodbye, languageOf, wantsLanguage } from "./words.ts";
 
 it("wakes when someone calls Genie, and keeps the words that follow", () => {
   for (const [heard, command] of [
     ["Genie", ""], ["hey genie", ""], ["Hey Genie, repeat my last order", "repeat my last order"], ["Hey Jenny find me a dosa", "find me a dosa"], ["so I said hey genie pick for me", "pick for me"],
     ["ok jeannie, something spicy under 200", "something spicy under 200"], ["हे जिनी मुझे डोसा चाहिए", "मुझे डोसा चाहिए"], ["genie no wait genie show my cart", "show my cart"],
   ] as const) expect([heard, calledWith(heard)]).toEqual([heard, command]);
+});
+
+it("knows how Chrome really writes the name", () => {
+  for (const [heard, command] of [
+    ["hygiene", ""], ["hygienic find me a dosa", "find me a dosa"], ["Hai Jeene find me a dosa", "find me a dosa"], ["hey Jeni", ""], ["hello Genie", ""], ["Haji ne", ""], ["okay ji ne", ""],
+    ["है जीने", ""], ["है चीनी", ""], ["हेलो चीनी मुझे डोसा चाहिए", "मुझे डोसा चाहिए"], ["హే జీని", ""], ["హాజీని", ""], ["హలో జీని", ""],
+  ] as const) expect([heard, calledWith(heard)]).toEqual([heard, command]);
+  // Nobody called: these words only look alike.
+  for (const heard of ["good hygiene matters", "add chini to the tea", "चीनी कम डालना", "a halogen lamp"]) expect([heard, calledWith(heard)]).toEqual([heard, null]);
+});
+
+it("finds the name in a lower guess, and puts a split sentence together", () => {
+  expect(calledIn([["okay ji Nahin", "okay Genie"]])).toBe("");
+  expect(calledIn([["Haji Nahin", "hygienie"], ["find me a dosa"]])).toBe("find me a dosa");
+  expect(calledIn([["hey Jini find me"], [" a dosa"]])).toBe("find me a dosa");
+  expect(calledIn([["let's eat", "let us eat"], ["a dosa"]])).toBeNull();
 });
 
 it("sleeps through everything else", () => {

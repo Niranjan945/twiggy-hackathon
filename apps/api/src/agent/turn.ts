@@ -33,7 +33,7 @@ export type TurnEvent =
  * Logged with every model call, so that a change in behaviour can be traced to a change in wording.
  * Change it whenever the instructions, or what a tool says or does, change. A test fails if the wording changes alone.
  */
-export const PROMPT_VERSION = "2026-12-26.9";
+export const PROMPT_VERSION = "2026-12-26.10";
 
 /** What fits now, as one line each. Dish and restaurant names come from our own data. */
 function momentLines({ partOfDay, weather, usual, ideas }: Moment, city: string): string {
@@ -101,8 +101,8 @@ Translate the wish into English first. "కారంగా" is min_spice 3 and "
 };
 export const spokenIn = (language: Speech) => `
 
-The user is talking to you, and your answer is read aloud. Write one to three short sentences, as people speak: no lists, no symbols, no IDs. Name at most three dishes, each with its price. Say what you did and what is on the screen, and end with one short question or the next step.
-After preview_order, say the restaurant, the dishes, the total and "to your saved address", then ask them to say exactly these words to order: ${SAY_YES[language]}.
+The user is talking to you, and your answer is read aloud. Write one or two short sentences, at most 25 words, as people speak: no lists, no symbols, no IDs. The screen shows the details, so say only what matters: the best one or two dishes with their prices, or what changed. End with one short question. Never talk about the search or the screen.
+After preview_order, say only the dishes, the total and "to your saved address", then ask them to say exactly these words to order: ${SAY_YES[language]}.
 Answer in ${SPOKEN_LANGUAGE[language]}, whatever language earlier messages used. Keep the names of dishes and restaurants in English letters, exactly as given, and search with English words.
 Speech is written down by a computer, so read misheard words kindly: "panner" is paneer.${WORDS[language]}`;
 

@@ -13,9 +13,8 @@ import "./voice.css";
 
 /** "asleep" hears only its name. "off" hears nothing until it is pressed. */
 type State = "hidden" | "off" | "asleep" | "listening" | "thinking" | "speaking";
-type Line = { from: "you" | "genie"; text: string };
 
-const LABEL: Record<State, string> = { hidden: "", off: "Talk to Genie", asleep: "Tap, or say “Hey Genie”", listening: "I’m listening", thinking: "One moment", speaking: "Tap to stop me" };
+const LABEL: Record<State, string> = { hidden: "", off: "Talk to Genie", asleep: "Say “Hey Genie”", listening: "I’m listening", thinking: "One moment", speaking: "Tap to stop" };
 
 /** Kept on this device. */
 const kept = <T extends string>(key: string) => ({
@@ -24,6 +23,8 @@ const kept = <T extends string>(key: string) => ({
 });
 /** Whether Genie may wait for its name. */
 const wakeSetting = kept<"on" | "off">("wake");
+/** Genie's words as text, for people who cannot hear them. Off: the chat keeps them anyway. */
+const captionSetting = kept<"on" | "off">("captions");
 const languageSetting = kept<Language>("language");
 const savedLanguage = (): Language => LANGUAGES.find(([id]) => id === languageSetting.get())?.[0] ?? "en-IN";
 /** "Asha" for "Asha Demo". Empty without an account. */
@@ -33,14 +34,20 @@ const NOT_HEARD = "I didn’t hear anything. Check that your microphone is on, t
 
 const Icon = ({ state }: { state: State }) => <svg viewBox="0 0 24 24" aria-hidden="true">{state === "speaking" ? <rect x="7" y="7" width="10" height="10" rx="2.5" fill="currentColor" />
   : <><rect x="8.75" y="2.5" width="6.5" height="11.5" rx="3.25" fill="currentColor" /><path d="M5.25 11.25a6.75 6.75 0 0 0 13.5 0M12 18v3.25M8.75 21.25h6.5" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" /></>}</svg>;
-const Waves = () => <span className="waves" aria-hidden="true"><i /><i /><i /><i /><i /></span>;
+const Waves = () => <span className="waves" aria-hidden="true">{Array.from({ length: 21 }, (_, i) => <i key={i} />)}</span>;
+const Gear = () => <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /><circle cx="16" cy="7" r="2.6" fill="none" stroke="currentColor" strokeWidth="2" /><circle cx="8" cy="17" r="2.6" fill="none" stroke="currentColor" strokeWidth="2" /></svg>;
 
 /** The floating Genie. It lives in the layout, so a talk goes on while pages change. It never makes a sound before someone calls or taps it. */
 export function VoiceAgent() {
   const router = useRouter();
   const path = usePathname();
   const [state, setState] = useState<State>("hidden");
-  const [lines, setLines] = useState<Line[]>([]);
+  const [words, setWords] = useState("");
+  const [captions, setCaptions] = useState(false);
+  /** No sound came out, so the words are shown instead. */
+  const [mute, setMute] = useState(false);
+  /** Someone said something in this talk, so silence only means that they are done. */
+  const spoke = useRef(false);
   const [asking, setAsking] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [wakes, setWakes] = useState(false);
@@ -59,8 +66,6 @@ export function VoiceAgent() {
   where.current = path;
 
   const level = useCallback((value: number) => orb.current?.style.setProperty("--level", String(value)), []);
-  /** Your words replace their own first draft, which appears while you speak. */
-  const say = (line: Line) => setLines((all) => [...(line.from === "you" && all.at(-1)?.from === "you" ? all.slice(0, -1) : all).slice(-3), line]);
 
   const play = useCallback((url: string, signal: AbortSignal) => new Promise<void>((resolve) => {
     if (signal.aborted) return resolve();
@@ -69,8 +74,8 @@ export function VoiceAgent() {
     signal.addEventListener("abort", () => { audio.pause(); done(); }, { once: true });
     audio.onended = audio.onerror = audio.onpause = done;
     audio.src = url;
-    // A browser may refuse sound before the first click. The words are on the screen as well.
-    audio.play().catch(done);
+    // A browser may refuse sound before the first click.
+    audio.play().catch(() => { if (!signal.aborted) setMute(true); done(); });
   }), []);
 
   /** A short soft tone: "I am listening". Not a word. */
@@ -99,7 +104,7 @@ export function VoiceAgent() {
     // Asked once, after the first talk, so that the first tap is heard at once.
     if (after && wakeSetting.get() === null && canWake()) setAsking(true);
     if (waits) stopEar.current = waitForName(tongue.current, {
-      called: () => { chime(); setAsking(false); setLines([]); setProblem(null); setSettings(false); setState("listening"); },
+      called: () => { chime(); setAsking(false); setWords(""); setProblem(null); setSettings(false); setState("listening"); },
       heard: (command) => wake.current(command),
       blocked: () => { wakeSetting.set("off"); setWakes(false); setState("off"); setProblem("The microphone is blocked. Allow it in your browser’s address bar, then tap me."); },
       deaf: () => setWakes(false),
@@ -117,15 +122,15 @@ export function VoiceAgent() {
       URL.revokeObjectURL(url);
     } catch (error) {
       if (error instanceof RequestError && error.status === 401) return false;
-      if (!signal.aborted) setProblem((error as Error).message);
+      if (!signal.aborted) { setMute(true); setProblem((error as Error).message); }
     }
     return true;
   }, [play]);
   /** These two use the browser's own voice, because ours needs a login. */
   const clip = useCallback(async (name: "login" | "unclear", signal: AbortSignal) => {
-    say({ from: "genie", text: PHRASES[tongue.current][name] });
+    setWords(PHRASES[tongue.current][name]);
     setState("speaking");
-    await browserVoice(PHRASES[tongue.current][name], tongue.current, signal);
+    if (!await browserVoice(PHRASES[tongue.current][name], tongue.current, signal) && !signal.aborted) { setMute(true); await new Promise((resolve) => setTimeout(resolve, 2_500)); }
   }, []);
   const change = useCallback((next: Language) => { tongue.current = next; languageSetting.set(next); setLanguage(next); }, []);
 
@@ -144,7 +149,7 @@ export function VoiceAgent() {
     const name = greeted.current ? "" : firstName();
     greeted.current = true;
     const answer = (name && `${PHRASES[tongue.current].hi(name)} `) + ((reply !== "hello" && reply?.answer) || PHRASES[tongue.current].problem);
-    say({ from: "genie", text: answer });
+    setWords(answer);
     setState("speaking");
     if (!await aloud(answer, signal)) return deliver("login", signal);
     return !signal.aborted && reply !== null;
@@ -157,10 +162,10 @@ export function VoiceAgent() {
     if (signal.aborted) return null;
     setState("listening");
     const login = session.get<Login>("login");
-    if (!login) return canWake() ? dictate(tongue.current, signal, (text) => setLines([{ from: "you", text }])) : "login";
+    if (!login) return canWake() ? dictate(tongue.current, signal, () => {}) : "login";
     try {
       const recording = await record(signal, level);
-      if (!recording && !signal.aborted) setProblem(NOT_HEARD);
+      if (!recording && !signal.aborted && !spoke.current) setProblem(NOT_HEARD);
       if (!recording || signal.aborted) return null;
       setState("thinking");
       return (await hear(login.token, recording, tongue.current)).text;
@@ -190,7 +195,7 @@ export function VoiceAgent() {
       const name = firstName();
       if (words === "") {
         const text = greeted.current ? phrases().again(name) : phrases().hello(name);
-        say({ from: "genie", text });
+        setWords(text);
         setState("speaking");
         // An ended session shows here, before anyone has spoken in vain.
         answer = await aloud(text, signal) ? undefined : "login";
@@ -204,7 +209,7 @@ export function VoiceAgent() {
         if (words === "login") answer = "login";
         else if (words === null || words === "" || isGoodbye(words)) break;
         else {
-          say({ from: "you", text: words });
+          spoke.current = true;
           const next = wantsLanguage(words);
           if (next) { change(next); answer = { answer: PHRASES[next].hello(firstName()) }; continue; }
           setState("thinking");
@@ -234,6 +239,8 @@ export function VoiceAgent() {
     hushed.current = false;
     const mine = talk.current = new AbortController();
     setProblem(null);
+    setMute(false);
+    spoke.current = command !== "" || reply !== undefined;
     void converse(command, mine.signal, reply);
   }, [converse]);
   wake.current = (command) => { setState("listening"); begin(command); };
@@ -243,6 +250,7 @@ export function VoiceAgent() {
     let gone = false;
     tongue.current = savedLanguage();
     setLanguage(tongue.current);
+    setCaptions(captionSetting.get() === "on");
     call<{ available: boolean }>("/voice", null).then(({ available }) => { if (available && !gone) sleep(); }).catch(() => {});
     return () => { gone = true; stopEar.current(); talk.current?.abort(); };
   }, [sleep]);
@@ -253,15 +261,23 @@ export function VoiceAgent() {
     setSettings(false);
     if (state !== "off" && state !== "asleep") { hushed.current = true; return sleep(true); }
     setAsking(false);
-    setLines([]);
+    setWords("");
     chime();
     begin("");
   };
-  const choose = (value: "on" | "off") => { wakeSetting.set(value); setWakes(value === "on"); setAsking(false); setLines([]); setProblem(null); sleep(); };
+  const choose = (value: "on" | "off") => { wakeSetting.set(value); setWakes(value === "on"); setAsking(false); setProblem(null); sleep(); };
   const toggle = () => { wakeSetting.set(wakes ? "off" : "on"); sleep(); };
   // The ear waits in the chosen language, so it starts again.
   const pick = (next: Language) => { change(next); if (state === "asleep") sleep(); };
+  const caption = () => { captionSetting.set(captions ? "off" : "on"); setCaptions(!captions); };
   const tongues = <div className="tongues" role="group" aria-label="Language">{LANGUAGES.map(([id, label]) => <button key={id} lang={id} aria-pressed={language === id} onClick={() => pick(id)}>{label}</button>)}</div>;
+
+  // A message about a problem goes away by itself. It must not stay on top of the food.
+  useEffect(() => {
+    if (!problem || asking || !(state === "off" || state === "asleep")) return;
+    const timer = setTimeout(() => setProblem(null), 9_000);
+    return () => clearTimeout(timer);
+  }, [problem, asking, state]);
 
   if (state === "hidden") return null;
   const awake = state === "listening" || state === "thinking" || state === "speaking";
@@ -277,15 +293,17 @@ export function VoiceAgent() {
         <h2>Genie’s language</h2>
         {tongues}
         {canWake() && <><h2>Wait for “Hey Genie”</h2><div><button aria-pressed={wakes} className={wakes ? "yes" : ""} onClick={toggle}>{wakes ? "On. Tap to turn off" : "Off. Tap to turn on"}</button></div></>}
+        <h2>Show what Genie says</h2><div><button aria-pressed={captions} onClick={caption}>{captions ? "On. Tap to turn off" : "Off. Tap to turn on"}</button></div>
         <p>Your voice is written down, and answers are spoken, by Sarvam AI. We do not keep recordings.</p>
       </section>}
-      {!asking && !settings && (awake || problem) && <section className="agent-card" aria-live="polite" aria-label="Talk with Genie">
+      {!asking && !settings && (problem || (awake && (captions || mute) && words)) && <section className="agent-card" role="status">
         {problem && <p className="problem">{problem}</p>}
-        {lines.map((line, i) => <p key={i} className={line.from}>{line.from === "genie" ? <Bold text={line.text} /> : `“${line.text}”`}</p>)}
-        {lines.length === 0 && state === "listening" && <ul>{PHRASES[language].ideas.map((idea) => <li key={idea}>“{idea}”</li>)}</ul>}
+        {awake && (captions || mute) && words && <p><Bold text={words} /></p>}
       </section>}
-      <div className="mic">{awake && <Waves />}<button className="orb" onClick={tap} aria-label={awake ? "Stop Genie" : "Talk to Genie"}><Icon state={state} /></button>{awake && <Waves />}</div>
-      <p className="agent-label"><span>{state === "asleep" && !wakes ? LABEL.off : LABEL[state]}</span>{!awake && !asking && <button aria-expanded={settings} onClick={() => setSettings(!settings)}>{settings ? "Close" : "Settings"}</button>}</p>
+      <button className="orb" onClick={tap} aria-label={awake ? "Stop Genie" : "Talk to Genie"} title={awake ? "Stop" : "Talk to Genie"}><Icon state={state} /></button>
+      {awake && <Waves />}
+      <p className="agent-label" aria-live="polite">{state === "asleep" && !wakes ? LABEL.off : LABEL[state]}</p>
+      {!awake && !asking && <button className="gear" aria-expanded={settings} aria-label={settings ? "Close Genie settings" : "Genie settings"} title="Genie settings" onClick={() => setSettings(!settings)}><Gear /></button>}
     </div>
   );
 }

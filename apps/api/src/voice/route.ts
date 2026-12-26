@@ -23,9 +23,22 @@ const PROBLEMS: Record<SpeechProblem, [status: number, message: string]> = {
   not_understood: [422, "I could not understand that recording. Please try again, up to 25 seconds, or type your message."],
 };
 
+/** About twelve seconds of speech. */
+const BRIEF = 200;
+const TOTAL = /\btotal\b|कुल|మొత్తం/i;
+/** The beginning, any total and the last sentence, which holds the question. Other sentences only while they fit. */
+function brief(text: string): string {
+  if (text.length <= BRIEF) return text;
+  const sentences = text.split(/(?<=[.!?।])\s+/);
+  const kept = new Set(sentences.flatMap((s, i) => (i === 0 || i === sentences.length - 1 || TOTAL.test(s) ? [i] : [])));
+  let length = [...kept].reduce((sum, i) => sum + sentences[i]!.length + 1, 0);
+  sentences.forEach((s, i) => { if (!kept.has(i) && length + s.length < BRIEF) { kept.add(i); length += s.length + 1; } });
+  return sentences.filter((_, i) => kept.has(i)).join(" ");
+}
+
 /** What is worth hearing: the words, without marks, and without the address, which the screen shows. */
 export function forSpeaker(text: string): string {
-  const plain = text.replaceAll(SAVED_ADDRESS, "your saved address").replace(/₹\s?([\d,.]*\d)/g, (_, amount: string) => `${amount.replaceAll(",", "")} rupees`).replace(/[*_`#]/g, "").replace(/^\s*-\s*/gm, "").replace(/\s*\n+\s*/g, ". ").replace(/([.!?:])\. /g, "$1 ").trim();
+  const plain = brief(text.replace(/\s*Delivery to: .*$/s, "").replaceAll(SAVED_ADDRESS, "your saved address").replace(/₹\s?([\d,.]*\d)/g, (_, amount: string) => `${amount.replaceAll(",", "")} rupees`).replace(/[*_`#]/g, "").replace(/^\s*-\s*/gm, "").replace(/\s*\n+\s*/g, ". ").replace(/([.!?:])\. /g, "$1 ").trim());
   if (plain.length <= MOST_CHARACTERS) return plain;
   const short = plain.slice(0, MOST_CHARACTERS);
   const end = Math.max(...[". ", "? ", "! ", "। "].map((mark) => short.lastIndexOf(mark)));

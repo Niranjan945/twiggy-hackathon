@@ -6,6 +6,8 @@ AI food-ordering agent for the India AI Open competition (public rules page, rea
 
 The ordering API, `/mcp`, evaluations, chat agent (tested with real Nova 2 Lite) and web page are on `main`; the API and website run on two Vercel projects, and every merge into `main` deploys them (TD-61). Neon is migrated, imported and has its restricted login: do not repeat those steps. Any change to Neon needs the team's approval each time. The team approved local development of the ordering features on 23 Dec 2026. Deploying, merging and paid services still need approval. Voice is an optional bonus (TD-60): it is built, and appears only where `SARVAM_API_KEY` is set (`docs/voice.md`). A floating Genie on every page sends what it hears to the same chat. It stays silent until called, and a spoken order needs "yes, place the order"; above ₹2,000 only the button works (TD-65).
 
+Group orders, "your usual", ideas for hour and weather, live order updates and Hinglish allergy words are TD-66 to TD-70. None of them is a tool. Group orders end in the host's own cart through `addToCart`; never tell a friend which rule of the host hides a dish.
+
 ## Never change (competition contract)
 
 - MCP tool names: `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`.
@@ -52,7 +54,7 @@ Competition dataset is in `DataSet/twiggy_genie_v1/` and is **not** committed (`
 
 ## Commands
 
-`pnpm test` · `pnpm typecheck` · `pnpm build:web` · `pnpm db:generate` · `pnpm smoke` · `pnpm speed`. See `docs/developer-guide.md` for setup and database commands. `db:migrate` and `db:import` require `--target host/database`; never pass it without approval.
+`pnpm test` · `pnpm typecheck` · `pnpm build:web` · `pnpm db:generate` · `pnpm db:grants` · `pnpm smoke` · `pnpm speed`. See `docs/developer-guide.md` for setup and database commands. `db:migrate`, `db:grants` and `db:import` require `--target host/database`; never pass it without approval.
 
 ## Verification
 

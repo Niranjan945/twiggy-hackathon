@@ -15,3 +15,9 @@ it("wants a spoken yes to name the order", () => {
   for (const text of ["Yes, place the order.", "yes order it", "Yes please, place my order", "हाँ जी, ऑर्डर कर दीजिए", "haan order kar do", "యెస్, ఆర్డర్ చెయ్యండి"]) expect([text, saysYesAloud(text)]).toEqual([text, true]);
   for (const text of ["yes", "yeah okay", "place the order", "yes, order it?", "yes order the paneer", "no don't place the order", "हाँ", "नहीं, ऑर्डर मत करो", "ఆర్డర్ వద్దు"]) expect([text, saysYesAloud(text)]).toEqual([text, false]);
 });
+
+it("counts a Hinglish yes, and nothing that only sounds like one", () => {
+  for (const text of ["haan", "haan ji order kardo", "han theek hai, mangwa do", "haanji kar do"]) expect(saysYes(text), text).toBe(true);
+  for (const text of ["theek hai", "haan lekin ek aur dosa", "nahi", "haan mat karo", "haan?", "order kar do"]) expect(saysYes(text), text).toBe(false);
+  expect([saysYesAloud("haan ji order kardo"), saysYesAloud("haan ji")]).toEqual([true, false]);
+});

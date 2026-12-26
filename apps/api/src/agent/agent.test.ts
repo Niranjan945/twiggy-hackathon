@@ -645,12 +645,14 @@ it("has a new prompt version whenever the wording that the model reads changes",
   const account = (await authenticate(db, await createEvaluator(db, { diet: "veg", allergens: ["peanut"], city: "Pune", budgetPaise: 50_000 })))!;
   const seen = [
     ...(["en-IN", "hi-IN", "te-IN"] as const).map(spokenIn),
-    ...[account, { ...account, accountKind: "standard" as const, allergens: [] }, { ...account, defaultBudgetPaise: null }].map(instructionsFor),
+    ...[account, { ...account, accountKind: "standard" as const, allergens: [] }, { ...account, defaultBudgetPaise: null }].map((a) => instructionsFor(a)),
+    instructionsFor(account, { partOfDay: "dinner time", weather: { temperature: 27, rain: true }, ideas: [{ reason: "x", cuisine: "Street Food" }],
+      usual: { dishId: "D1", name: "Dosa", pricePaise: 1, restaurantId: "R1", restaurant: "Spice Garden", timesOrdered: 3 } }),
     ...Object.entries(operations).map(([name, o]) => [name, o.description, z.toJSONSchema(o.input, { io: "input" })]),
   ];
   const fingerprint = createHash("sha256").update(JSON.stringify(seen)).digest("hex").slice(0, 16);
   // Failed? The instructions or a tool's description or input changed. Give PROMPT_VERSION a new value, then update both here.
-  expect([PROMPT_VERSION, fingerprint]).toEqual(["2026-12-26.8", "cda0f3b230fd9885"]);
+  expect([PROMPT_VERSION, fingerprint]).toEqual(["2026-12-26.9", "7be94c2e7581e38b"]);
 });
 
 /** Says what a preview shows, then places what the server says was approved. */
@@ -767,4 +769,38 @@ it("takes only the three languages, and no other claim about how someone spoke",
   const app = start([actor("main", ["Hello"]).candidate]);
   const token = await app.signIn();
   for (const spoken of ["fr-FR", "", true, { approved: true }]) expect((await app.request("POST", "/api/chat", token, { message: "hi", spoken })).status).toBe(400);
+});
+
+it("knows the hour, the weather and someone's usual dish", async () => {
+  const model = actor("main", ["Hello"]);
+  const app = buildApp({ db, tokensPerMinute: 1_000, candidates: [model.candidate], weatherFor: async () => ({ temperature: 24, rain: true }) });
+  const token = await tokenFor();
+  const send = (url: string, payload: Json) => app.inject({ method: "POST", url, payload, headers: { authorization: `Bearer ${token}` } });
+  const system = () => JSON.stringify(model.prompts.at(-1)![0]);
+  await send("/api/chat", { message: "what should I eat now?" });
+  expect(system()).toMatch(/Now: [a-z ]+ in Pune, 24 degrees and raining\. Cuisines that fit now: /);
+  expect(system()).toContain("Their usual: none yet");
+  for (let i = 0; i < 2; i++) {
+    await send("/api/cart/items", { dish_id: "D0004" });
+    const { confirmation_id } = (await send("/api/orders/preview", {})).json() as Json;
+    await send(`/api/confirmations/${confirmation_id}/approve`, {});
+    expect((await send("/api/orders", { confirmation_id })).statusCode).toBe(200);
+  }
+  await send("/api/chat", { message: "my usual" });
+  expect(system()).toContain("Their usual: Jain Dal from Spice Garden (dish_id D0004), ordered 2 times");
+  // The weather service or the history failing must never stop a conversation.
+  const broken = buildApp({ db, tokensPerMinute: 1_000, candidates: [model.candidate], weatherFor: async () => { throw new Error("down"); } });
+  expect((await broken.inject({ method: "POST", url: "/api/chat", payload: { message: "hello" }, headers: { authorization: `Bearer ${token}` } })).body).toContain("Hello");
+});
+
+it("understands Hinglish where code decides: an allergy, only looking, and a yes", async () => {
+  const model = actor("main", [[{ tool: "add_to_cart", args: { dish_id: "D0004" } }], "Yeh raha Jain Dal.", ...previewing([place, "Order ho gaya."])]);
+  const app = start([model.candidate]);
+  const token = await app.signIn();
+  const allergy = await app.chat(token, "biryani chahiye, moongfali nahi");
+  expect([allergy.text, model.calls()]).toEqual([expect.stringContaining("Peanut is not in your saved allergens"), 0]);
+  const looking = await app.chat(token, "kuch accha dikhao");
+  expect(looking.tools).toMatchObject([{ name: "add_to_cart", status: "failed" }]);
+  const { id } = await app.chat(token, "ek paneer biryani order karo");
+  expect((await app.chat(token, "haan ji, order kardo", id)).tools).toMatchObject([{ name: "place_order", status: "succeeded" }]);
 });

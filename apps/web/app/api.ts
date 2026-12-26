@@ -12,6 +12,12 @@ export type Cart = {
 };
 export type Preview = Cart & { confirmation_id: string; expires_at: string; delivery_address: string; delivery_minutes: number; needs_extra_confirmation: boolean };
 export type Order = { order_id: string; status: string; restaurant: string; total: number; placed_at: string; can_cancel: boolean; minutes_until_delivery: number | null; items: { name: string; quantity: number }[] };
+export type Suggestions = { weather: { temperature: number; rain: boolean } | null; usual: { dish_id: string; name: string; price: number; restaurant: string } | null; ideas: { reason: string; cuisine: string }[] };
+export type Invite = { restaurant: string; city: string; host: string; open: boolean };
+export type Group = {
+  code: string; open: boolean; you_are_host: boolean; subtotal: number;
+  people: { name: string; is_you: boolean; is_host: boolean; subtotal: number; items: { dish_id: string; name: string; quantity: number }[] }[];
+};
 export type ChatEvent =
   | { type: "conversation"; conversation_id: string }
   | { type: "tool"; id: string; name: string; status: "running" | "succeeded" | "failed"; result?: Record<string, unknown> }
@@ -29,11 +35,11 @@ export class RequestError extends Error {
   }
 }
 
-async function send(path: string, token: string | null, body?: object | Blob, method = body ? "POST" : "GET"): Promise<Response> {
+async function send(path: string, token: string | null, body?: object | Blob, method = body ? "POST" : "GET", signal?: AbortSignal): Promise<Response> {
   let response: Response;
   try {
     response = await fetch(`/api${path}`, {
-      method,
+      method, signal,
       headers: { ...(token && { authorization: `Bearer ${token}` }), ...(body && { "content-type": body instanceof Blob ? body.type : "application/json" }) },
       ...(body && { body: body instanceof Blob ? body : JSON.stringify(body) }),
     });
@@ -73,22 +79,30 @@ export async function signUp(input: { name: string; email: string; password: str
 }
 export const saveProfile = async (token: string, rules: Rules, address: string): Promise<Login> => loginOf(token, await call<Profile>("/profile", token, profileOf(rules, address), "PUT"));
 
-/** Sends one message and reports every event as it arrives. */
-export async function chat(token: string, body: { message: string; conversation_id?: string; spoken?: string }, onEvent: (event: ChatEvent) => void): Promise<void> {
-  const reader = (await send("/chat", token, body)).body!.pipeThrough(new TextDecoderStream()).getReader();
+/** Every event of a stream from the server, as it arrives. Lines without data only keep the connection open. */
+async function readEvents<T>(response: Response, onEvent: (event: T) => void): Promise<void> {
+  const reader = response.body!.pipeThrough(new TextDecoderStream()).getReader();
   let waiting = "";
-  let finished = false;
   for (;;) {
     const { done, value } = await reader.read();
     if (done) break;
     const parts = (waiting + value).split("\n\n");
     waiting = parts.pop()!;
-    for (const part of parts) {
-      const event = JSON.parse(part.slice("data: ".length)) as ChatEvent;
-      finished ||= event.type === "done" || event.type === "error";
-      onEvent(event);
-    }
+    for (const part of parts) if (part.startsWith("data: ")) onEvent(JSON.parse(part.slice("data: ".length)) as T);
   }
+}
+
+/** The latest order, now and whenever its status changes. Ends when the server closes the stream. */
+export const followOrder = async (token: string, signal: AbortSignal, onOrder: (order: Order) => void) =>
+  readEvents<{ type: string; order?: Order }>(await send("/orders/latest/live", token, undefined, "GET", signal), (event) => { if (event.order && !signal.aborted) onOrder(event.order); });
+
+/** Sends one message and reports every event as it arrives. */
+export async function chat(token: string, body: { message: string; conversation_id?: string; spoken?: string }, onEvent: (event: ChatEvent) => void): Promise<void> {
+  let finished = false;
+  await readEvents<ChatEvent>(await send("/chat", token, body), (event) => {
+    finished ||= event.type === "done" || event.type === "error";
+    onEvent(event);
+  });
   if (!finished) throw new RequestError(503, "interrupted", "The answer was interrupted. Check your cart before trying again.");
 }
 

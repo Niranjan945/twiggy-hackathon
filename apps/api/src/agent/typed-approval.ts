@@ -6,9 +6,9 @@ import type { ModelMessage } from "ai";
  * yes counts, and only as the answer to a preview whose total the person has just been shown.
  */
 const words = (text: string) => new Set(text.normalize("NFC").split(" "));
-const YES = words("yes yep yeah yup approve approved confirm confirmed haan हाँ हां यस avunu అవును ఔను యెస్ ఎస్");
+const YES = words("yes yep yeah yup approve approved confirm confirmed haan haanji hanji han हाँ हां यस avunu అవును ఔను యెస్ ఎస్");
 const POLITE = words("i please place order it this that the my now go ahead goahead do and ok okay sure thanks thank you genie looks good correct "
-  + "ji kar karo dijiye जी ऑर्डर आर्डर कर करो करें कीजिए करिए दो दीजिए दें प्लेस द कृपया प्लीज़ प्लीज ओके "
+  + "ji kar karo kardo krdo dijiye theek thik hai mangwa mangao जी ऑर्डर आर्डर कर करो करें कीजिए करिए दो दीजिए दें प्लेस द कृपया प्लीज़ प्लीज ओके "
   + "cheyandi cheyyandi ఆర్డర్ చేయండి చెయ్యండి చేయి చెయ్యి పెట్టండి పెట్టు ప్లేస్ ది ప్లీజ్ దయచేసి ఓకే సరే");
 /** A spoken yes needs one of these. */
 const ORDER = words("order place ऑर्डर आर्डर ఆర్డర్");

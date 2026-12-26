@@ -38,7 +38,13 @@ The contest's food data is private. Put it in `DataSet/twiggy_genie_v1/`. Withou
      --transport http --header "Authorization: Bearer <token>" --method tools/list
    ```
 
-3. Or add it to Cursor, in `.cursor/mcp.json` (not tested by us):
+3. Or add it to an assistant. In Claude Code (tested on 26 December 2026):
+
+   ```sh
+   claude mcp add --transport http twiggy https://twiggy-genie-api-beryl.vercel.app/mcp --header "Authorization: Bearer <token>"
+   ```
+
+   In Cursor, in `.cursor/mcp.json` (not tested by us):
 
    ```json
    { "mcpServers": { "twiggy": { "url": "https://twiggy-genie-api-beryl.vercel.app/mcp", "headers": { "Authorization": "Bearer <token>" } } } }
@@ -68,6 +74,9 @@ The other tools are `get_menu`, `view_cart`, `track_order` and `cancel_order`.
 | `GET`, `PUT /api/profile` | Diet, allergies, city, address and budget |
 | `GET /api/restaurants?query=paneer` | Search. "No dairy" works only if dairy is saved; otherwise the answer is 409 `allergen_not_saved` |
 | `POST /api/chat` | One message to Genie, answered as a stream |
+| `GET /api/orders/latest/live` | The latest order as a stream: a message for each new status |
+| `GET /api/suggestions` | Someone's usual dish, and ideas for the hour and the weather |
+| `POST /api/groups`, then `/api/groups/:code/join`, `/picks`, `/checkout` | Group orders |
 | `/mcp` | The eight tools |
 
 The rest is in `apps/api/src/routes.ts`.
@@ -97,11 +106,12 @@ pnpm db:validate                              # look only: compare with the food
 pnpm db:generate                              # write a new migration after changing the schema
 pnpm db:migrate  --target <host>/<database>   # create or update the tables
 pnpm db:app-role --target <host>/<database>   # create the restricted login
+pnpm db:grants   --target <host>/<database>   # after a new table: give that login its rights
 pnpm db:import   --target <host>/<database>   # load the food data
 pnpm db:rollback --target <host>/<database>   # undo everything; refuses once there are accounts or orders
 ```
 
-Without the right `--target` they stop before changing anything. For a new database, run `migrate`, `app-role` and `import` in that order.
+Without the right `--target` they stop before changing anything. For a new database, run `migrate`, `app-role` and `import` in that order. For a new version with new tables, run `migrate` and `grants` **before** the new code goes online.
 
 ## Putting it online
 

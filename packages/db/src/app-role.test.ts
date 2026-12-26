@@ -16,7 +16,8 @@ beforeAll(async () => {
   await db.insert(schema.restaurant).values({ id: "R1", name: "R1", city: "Pune", cuisine: "x", description: "x", lat: 1, lng: 1, rating: 4, openHours: "10:00-23:00", isOpen: true, priceBand: 1 });
   await db.insert(schema.dish).values({ id: "D1", restaurantId: "R1", name: "One", vegType: "veg", jainFriendly: false, spiceLevel: 0, allergens: [], pricePaise: 10_000, prepMinutes: 10, rating: 4 });
   await client.exec("create role twiggy_app login");
-  await client.exec(await readFile(new URL("../sql/app-role.sql", import.meta.url), "utf8"));
+  // Twice, as after a later migration (scripts/grant-app-role.ts).
+  for (let i = 0; i < 2; i++) await client.exec(await readFile(new URL("../sql/app-role.sql", import.meta.url), "utf8"));
   await client.exec("set role twiggy_app");
 });
 afterAll(() => client.close());
@@ -60,6 +61,10 @@ it.each([
   "update tool_execution set args = '{}'",
   "update chat_message set message = '{}'",
   'alter table "order" disable trigger all',
+  "delete from group_order",
+  "update group_order set host_id = 'x'",
+  "update group_order set code = 'x'",
+  "delete from group_member",
   "drop table dish",
   "create table extra (id int)",
 ])("refuses the app login: %s", async (statement) => {

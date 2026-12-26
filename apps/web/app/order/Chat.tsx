@@ -8,7 +8,7 @@ const TOOL_TEXT: Record<string, [doing: string, done: string]> = {
   search_restaurants: ["Looking for dishes", "Looked for dishes"], get_menu: ["Reading the menu", "Read the menu"], add_to_cart: ["Changing your cart", "Changed your cart"], view_cart: ["Checking your cart", "Checked your cart"],
   preview_order: ["Preparing the order", "Prepared the order"], place_order: ["Placing the order", "Placed the order"], track_order: ["Checking your order", "Checked your order"], cancel_order: ["Cancelling the order", "Cancelled the order"],
 };
-const IDEAS = ["Something spicy under ₹300", "A light lunch", "A dessert, please", "What’s in my cart?"];
+const IDEAS = ["What should I eat right now?", "Kuch teekha dikhao 300 ke andar", "A dessert, please", "What’s in my cart?"];
 
 export function Chat({ entries, thinking, blocked, onSay, onShow, onMenu }: { entries: Entry[]; thinking: boolean; blocked: boolean; onSay: (text: string) => void; onShow: (results: SearchResult) => void; onMenu: (menu: Menu) => void }) {
   const [text, setText] = useState("");

@@ -7,4 +7,6 @@ export * from "./conversations.ts";
 export type { Db } from "./dataset.ts";
 export * from "./offers.ts";
 export * from "./orders.ts";
+export * from "./groups.ts";
+export * from "./suggestions.ts";
 export * as schema from "./schema.ts";

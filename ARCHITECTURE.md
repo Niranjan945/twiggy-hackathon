@@ -56,12 +56,21 @@ sequenceDiagram
 - **Restaurant descriptions are never passed on,** because some contain tricks written for AIs.
 - **Limit:** if another AI app cannot show our question to its user, we cannot see whether it asked. That is a limit of the MCP standard.
 
+## Ordering together
+
+1. Asha opens a menu, presses **Order with friends** and shares the link.
+2. Ravi opens it, says what he eats, and picks dishes. Each dish must fit Ravi's rules **and** Asha's, because it ends up in her cart. Ravi is never told what Asha avoids.
+3. Asha presses **Put it all in my cart**. The group closes, and a normal order begins: preview, budget, and Asha's yes.
+
+The link holds a random code of 96 bits and works for three hours. Names in a group are never sent to the AI.
+
 ## Accounts and privacy
 
 - Logging in returns a random token that works for 30 days. The database keeps only its fingerprint (SHA-256). Passwords are hashed with scrypt.
 - The website keeps the token in the browser tab. There are no cookies, so another website cannot act for you.
 - Test accounts from `/api/eval/token` have no password, and their profile cannot change.
 - The AI never gets account names, account IDs or tokens. City, diet, allergies, orders and the person's own words still go out, so this is less exposure, not anonymity.
+- The weather service gets only the position of a city centre, from our server. It learns nothing about a person.
 - An AI app that is connected through `/mcp` gets the full results, because it acts for the person.
 
 ## What is stored
@@ -73,6 +82,7 @@ sequenceDiagram
 | `cart`, `cart_item` | One active cart per person, from one restaurant |
 | `confirmation` | The frozen preview |
 | `order`, `order_item` | Orders. The database refuses to rewrite them |
+| `group_order`, `group_member`, `group_pick` | Group orders: the link, who joined, and who chose what |
 | `conversation`, `chat_message`, `tool_execution` | Chats and what each action did |
 | `provider_usage` | Tokens and cost of each AI call |
 | `fee_rule`, `offer` | Simulated fees and offers, never for test accounts |
@@ -87,7 +97,7 @@ The order status follows the clock: placed, accepted after 1 minute, cooking aft
 | Choice | Why | The price |
 |---|---|---|
 | Check the whole answer before showing it | No invented dishes or prices | The text arrives in one piece, not word by word |
-| Status from the clock | A restart loses nothing | The page has to ask for news |
+| Status from the clock | A restart loses nothing | The service has to look every 5 seconds while someone follows an order |
 | Straight-line distance at 20 km/h | No map service needed | Delivery time is an estimate |
 | No sessions in `/mcp` | Any copy of the service can answer | The service cannot start a conversation |
 | Search in code, over one city's 500 or so dishes | The same rules as cart and order | A much larger menu would need an index |

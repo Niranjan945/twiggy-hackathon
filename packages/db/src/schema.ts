@@ -368,6 +368,49 @@ export const orderItem = pgTable("order_item", {
   check("order_item_values", sql`${t.quantity} between 1 and 50 and ${paiseBetween(t.unitPricePaise, 1)}`),
 ]);
 
+// --- Group orders: friends add dishes through a shared link (TD-70) ---
+
+export const groupOrder = pgTable("group_order", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  /** The secret part of the shared link. */
+  code: text("code").notNull().unique(),
+  hostId: text("host_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  restaurantId: text("restaurant_id").notNull().references(() => restaurant.id),
+  expiresAt: at("expires_at").notNull(),
+  /** Set when the host puts everything into their cart, or starts another group. */
+  closedAt: at("closed_at"),
+  createdAt: createdAt(),
+}, (t) => [
+  unique("group_order_id_restaurant").on(t.id, t.restaurantId),
+  uniqueIndex("group_order_one_open_per_host").on(t.hostId).where(sql`${t.closedAt} is null`),
+]);
+
+export const groupMember = pgTable("group_member", {
+  groupId: uuid("group_id").notNull().references(() => groupOrder.id, { onDelete: "cascade" }),
+  userId: userId(),
+  /** What the person calls themselves here. Shown only to the group, never sent to an AI. */
+  name: text("name").notNull(),
+  joinedAt: at("joined_at").notNull().defaultNow(),
+}, (t) => [
+  primaryKey({ columns: [t.groupId, t.userId] }),
+  check("group_member_name", sql`length(${t.name}) between 1 and 40`),
+]);
+
+/** restaurantId must match both the group and the dish, as in cart_item. */
+export const groupPick = pgTable("group_pick", {
+  groupId: uuid("group_id").notNull(),
+  userId: text("user_id").notNull(),
+  dishId: text("dish_id").notNull(),
+  restaurantId: text("restaurant_id").notNull(),
+  quantity: smallint("quantity").notNull(),
+}, (t) => [
+  primaryKey({ columns: [t.groupId, t.userId, t.dishId] }),
+  foreignKey({ name: "group_pick_member", columns: [t.groupId, t.userId], foreignColumns: [groupMember.groupId, groupMember.userId] }).onDelete("cascade"),
+  foreignKey({ name: "group_pick_restaurant", columns: [t.groupId, t.restaurantId], foreignColumns: [groupOrder.id, groupOrder.restaurantId] }).onDelete("cascade"),
+  foreignKey({ name: "group_pick_dish_restaurant", columns: [t.dishId, t.restaurantId], foreignColumns: [dish.id, dish.restaurantId] }),
+  check("group_pick_quantity", sql`${t.quantity} between 1 and 50`),
+]);
+
 // --- Web agent: conversations, tool calls and spending (TD-12, TD-14, TD-39) ---
 
 export const conversation = pgTable("conversation", {

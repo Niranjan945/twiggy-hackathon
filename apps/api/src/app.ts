@@ -8,6 +8,9 @@ import { registerAuth } from "./auth.ts";
 import { ApiError, errorBody, toApiError } from "./errors.ts";
 import { logFailure, registerMcp } from "./mcp.ts";
 import type { Context } from "./operations.ts";
+import { registerGroups } from "./groups.ts";
+import { LIVE_PACE, registerLiveOrder, type Pace } from "./live-order.ts";
+import type { WeatherFor } from "./moment.ts";
 import { registerRoutes } from "./routes.ts";
 import { registerVoice } from "./voice/route.ts";
 import type { speechFromEnv } from "./voice/sarvam.ts";
@@ -32,11 +35,15 @@ type Options = {
   caps?: SpendingCaps;
   /** Without it, the website shows no microphone. */
   speech?: ReturnType<typeof speechFromEnv>;
+  /** Without it, ideas follow only the clock. */
+  weatherFor?: WeatherFor;
+  /** How often a followed order is read. */
+  livePace?: Pace;
   /** The deployed Git commit, for the logs. */
   commit?: string;
 };
 
-export function buildApp({ logger = false, checkDatabase, db, allowedOrigins = [], trustedProxies = [], simulatorSpeed = 1, tokensPerMinute = 60, candidates = [], caps = DEFAULT_CAPS, speech, commit = "unknown" }: Options = {}) {
+export function buildApp({ logger = false, checkDatabase, db, allowedOrigins = [], trustedProxies = [], simulatorSpeed = 1, tokensPerMinute = 60, candidates = [], caps = DEFAULT_CAPS, speech, weatherFor = async () => null, livePace = LIVE_PACE, commit = "unknown" }: Options = {}) {
   const app = Fastify({ logger, trustProxy: trustedProxies.length > 0 && trustedProxies, bodyLimit: 64 * 1024 });
 
   app.setErrorHandler((error, request, reply) => {
@@ -74,9 +81,11 @@ export function buildApp({ logger = false, checkDatabase, db, allowedOrigins = [
     app.register(async (api) => {
       await api.register(rateLimit, { global: true, max: 600, timeWindow: "1 minute" });
       registerAuth(api, { db, contextFor, tokensPerMinute });
-      registerRoutes(api, { db, contextFor, tokensPerMinute });
+      registerRoutes(api, { db, contextFor, tokensPerMinute, weatherFor });
+      registerGroups(api, { db, contextFor });
+      registerLiveOrder(api, { contextFor, pace: livePace });
       registerMcp(api, { contextFor, allowedOrigins });
-      registerChat(api, { contextFor, candidates, caps, commit });
+      registerChat(api, { contextFor, candidates, caps, commit, weatherFor });
       registerVoice(api, { contextFor, caps, speech });
     });
   }

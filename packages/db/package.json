@@ -12,6 +12,7 @@
     "typecheck": "tsc -p .",
     "generate": "drizzle-kit generate",
     "inspect-target": "node --env-file=../../.env.local scripts/inspect-target.ts",
+    "grant-app-role": "node --env-file=../../.env.local scripts/grant-app-role.ts",
     "create-app-role": "node --env-file=../../.env.local scripts/create-app-role.ts",
     "rollback": "node --env-file=../../.env.local scripts/rollback.ts",
     "migrate": "node --env-file=../../.env.local scripts/migrate.ts",

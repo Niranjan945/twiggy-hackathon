@@ -10,7 +10,7 @@ import type { Language } from "../voice/phrases";
 import { Logo, plain, rupees } from "../ui";
 import { ConfirmDialog, type Question } from "./ConfirmDialog";
 import { Chat, type Entry } from "./Chat";
-import { FoodPanel, NO_FILTERS, type Filters, type View } from "./Food";
+import { FoodPanel, NO_FILTERS, Search, type Filters, type View } from "./Food";
 import { Setup } from "./Setup";
 import { CartCard, Receipt, Track } from "./OrderPanel";
 import "./order.css";
@@ -46,6 +46,7 @@ const NEWS: Record<string, (from: string) => string> = {
   ACCEPTED: (from) => `${from} accepted your order.`, PREPARING: (from) => `${from} is cooking your food now.`,
   OUT_FOR_DELIVERY: (from) => `Your food from ${from} is on its way.`, DELIVERED: (from) => `Your order from ${from} was delivered. Enjoy your meal!`,
 };
+const STAGES = ["PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED", "CANCELLED"];
 const RETRY_MS = 5_000;
 const SPICE = { "": {}, mild: { max_spice: "2" }, hot: { min_spice: "3" } };
 
@@ -57,7 +58,9 @@ function Shop({ token, rules, person, onEnd, onEdit }: Login & { onEnd: () => vo
   const [cuisines, setCuisines] = useState<{ cuisine: string; restaurants: number }[]>([]);
   const [cart, setCart] = useState<Cart | null>(null);
   const [preview, setPreview] = useState<Preview | null>(null);
-  const [order, setOrder] = useState<Order | null>(null);
+  const [order, keepOrder] = useState<Order | null>(null);
+  /** Answers can arrive out of order. The same order never goes back a step. */
+  const setOrder = useCallback((next: Order) => keepOrder((now) => (now?.order_id === next.order_id && STAGES.indexOf(next.status) < STAGES.indexOf(now.status) ? now : next)), []);
   const [question, setQuestion] = useState<Question | null>(null);
   const [busy, setBusy] = useState(false);
   const [thinking, setThinking] = useState(false);
@@ -113,7 +116,7 @@ function Shop({ token, rules, person, onEnd, onEdit }: Login & { onEnd: () => vo
       if (error instanceof RequestError && error.status === 401) return onEnd();
       setStale(true);
     }
-  }, [token, onEnd]);
+  }, [token, onEnd, setOrder]);
 
   /** Sends a message. Returns what the voice agent should read aloud. */
   const say = async (message: string, spoken?: Language): Promise<Reply> => { let reply: Reply = null; await run(async () => {
@@ -191,7 +194,7 @@ function Shop({ token, rules, person, onEnd, onEdit }: Login & { onEnd: () => vo
       }
     })();
     return () => left.abort();
-  }, [moving, token, refreshOrder]);
+  }, [moving, token, refreshOrder, setOrder]);
   const told = useRef<{ id: string; status: string } | null>(null);
   useEffect(() => {
     if (!order) return;
@@ -276,6 +279,7 @@ function Shop({ token, rules, person, onEnd, onEdit }: Login & { onEnd: () => vo
     <div className={`shop on-${tab}`}>
       <header>
         <Link href="/" aria-label="Twiggy Genie, home"><Logo /></Link>
+        <Search value={filters.query} onSearch={(query) => { setTab("food"); void search({ ...filters, query, cuisine: "" }); }} />
         <button className="rules" onClick={() => onEdit(losses && !person ? `Saving new rules ${losses}.` : "")}><strong>{person ? `${person.name}, ${rules.city}` : rules.city}</strong><span>{summary}</span><em>{person ? "Account" : "Change"}</em></button>
       </header>
       <Chat entries={entries} thinking={thinking} blocked={busy} onSay={(text) => void say(text)} onShow={(results) => { show({ kind: "results", by: "genie", results }); setTab("food"); }} onMenu={(menu) => { show({ kind: "menu", menu }); setTab("food"); }} />

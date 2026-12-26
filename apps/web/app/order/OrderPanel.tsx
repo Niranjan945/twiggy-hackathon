@@ -25,7 +25,7 @@ export function CartCard({ cart, busy, onQuantity, onReview, onMenu }: { cart: C
       <h2 tabIndex={-1}>Your cart</h2>
       {restaurant && <p>From <button className="link" onClick={() => onMenu(restaurant.restaurant_id)}>{restaurant.name}</button></p>}
       <ul className="lines">{cart.items.map((item) => (
-        <li key={item.dish_id} data-dish={item.dish_id}><Food name={item.name} /><div><strong>{item.name}</strong><span>{rupees(item.line_price)}</span></div>
+        <li key={item.dish_id} data-dish={item.dish_id}><Food name={item.name} small /><div><strong>{item.name}</strong><span>{rupees(item.line_price)}</span></div>
           <Quantity name={item.name} value={item.quantity} busy={busy} onChange={(n) => onQuantity(item.dish_id, item.name, n)} /></li>
       ))}</ul>
       <Totals cart={cart} />

@@ -1,9 +1,9 @@
-.party > header { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: 1rem var(--side); }
-.party > main { padding: 1rem var(--side) 8rem; }
-.hello { display: grid; gap: 1.2rem; justify-items: start; max-width: 40rem; min-height: 0; } .hello h1 { font-size: clamp(2rem, 4vw, 3rem); }
+.party > header { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: 1rem var(--side); box-shadow: 0 1px 0 var(--line); }
+.party > main { padding: 1.8rem var(--side) 8rem; }
+.hello { display: grid; gap: 1.2rem; justify-items: start; max-width: 40rem; min-height: 0; } .hello h1 { font-size: clamp(2.2rem, 4vw, 3.2rem); }
 .setup.hello form { width: 100%; }
-.table { display: grid; grid-template-columns: minmax(0, 1fr) 21rem; gap: 2rem; align-items: start; }
-.picking { container-type: inline-size; } .picking h1 { font-size: clamp(1.8rem, 3vw, 2.4rem); margin-bottom: .5rem; } .picking > p { margin-bottom: 1rem; }
-.party aside { position: sticky; top: 1rem; display: grid; gap: .9rem; }
+.table { display: grid; grid-template-columns: minmax(0, 1fr) 22rem; gap: 2.5rem; align-items: start; }
+.picking { container-type: inline-size; } .picking h1 { font-size: clamp(2rem, 3vw, 2.8rem); margin-bottom: .4rem; } .picking > p { margin-bottom: 1rem; }
+.party aside { position: sticky; top: 1rem; max-height: calc(100dvh - 2rem); padding: 1.4rem; border: 0; }
 .people { display: grid; gap: .8rem; } .people h3 { display: flex; justify-content: space-between; gap: 1rem; font-size: 1.05rem; overflow-wrap: anywhere; } .people p { color: var(--soft); }
-@media (max-width: 60rem) { .table { grid-template-columns: minmax(0, 1fr); } .party aside { position: static; } }
+@media (max-width: 60rem) { .table { grid-template-columns: minmax(0, 1fr); } .party aside { position: static; max-height: none; } }

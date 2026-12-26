@@ -27,3 +27,11 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## Food photos
+
+The photos in `apps/web/public/food` keep their own licences (public domain, CC0, CC BY and CC BY-SA). `apps/web/app/credits/photos.ts` names the photographer, licence and source of each one, and the website shows the list at `/credits`. We cropped them and adjusted light and colour. `paneer-biryani.webp` is our own render.
+
+## Typefaces
+
+Rozha One (Indian Type Foundry) and Mukta (Ek Type), both under the SIL Open Font License 1.1, are loaded through Google Fonts when the website is built.

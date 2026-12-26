@@ -127,15 +127,15 @@ Genies in stories grant a wish and let you regret it. This one has better manner
 The AI may only *suggest*. Code decides.
 
 ```mermaid
-flowchart LR
-  You([You]) -->|say or type| P[Privacy filter]
-  P --> AI[Amazon Nova 2 Lite<br/>understands the wish]
-  AI -->|suggests a step| C{Code checks<br/>diet, allergies,<br/>city, budget}
+flowchart TD
+  You(["You say or type a wish"]) --> P["Privacy filter"]
+  P --> AI["Amazon Nova 2 Lite suggests a step"]
+  AI --> C{"Code checks diet, allergies, city and budget"}
   C -->|not allowed| AI
-  C -->|allowed| B[Bill, held for<br/>10 minutes]
-  B --> Y{You say yes?}
-  Y -->|no| N[Nothing is ordered]
-  Y -->|yes| O[Checked again,<br/>then ordered]
+  C -->|allowed| B["Your bill, held for 10 minutes"]
+  B --> Y{"Do you say yes?"}
+  Y -->|no| N["Nothing is ordered"]
+  Y -->|yes| O["Checked again, then ordered"]
 ```
 
 **An example.** Asha is vegetarian and avoids peanuts. She saved this once.

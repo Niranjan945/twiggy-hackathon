@@ -116,6 +116,8 @@ Not chosen: a ninth tool, because the contest fixes the eight. Limit: the group 
 ## Design
 
 **TD-71: One biryani tells the story, and the shop stays calm.** The first page has no menu bar. Scrolling pours a spoon of biryani, shows what Genie reads in a dish, throws out a peanut, and ends at "Wanna order something?". The ordering page puts food first, with the cart and Genie beside it.
+
+**TD-72: Tap the microphone and talk.** The first tap is heard at once, and "Hey Genie" is offered after the first talk. Genie has a woman's voice in every language. On a wide screen, Genie and the order are two tabs in one column, so a long bill never squeezes the chat.
 The 3D is rendered in Blender beforehand, from many camera angles, and the browser only shows the right picture. A live 3D scene would be heavier and slower on a phone.
 *Example: someone who asked their device for less motion gets the same five parts as still pages.*
 The dataset has no photos, so we use freely licensed ones of the same kind of dish, and the page says so.

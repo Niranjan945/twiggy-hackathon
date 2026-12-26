@@ -51,7 +51,7 @@ export function Setup({ current, last, warning, message, wish, onReady, onBack, 
   const go = { signup: "Create account", login: "Log in", test: current ? "Save and start fresh" : "Show me the food", profile: "Save" }[way];
   return (
     <div className="setup">
-      <header><Link href="/" aria-label="Twiggy Genie, home"><Logo /></Link>{onBack && <button onClick={onBack}>Back to the food</button>}</header>
+      <header><Link href="/" aria-label="Twiggy Genie, home"><Logo /></Link><Link href="/">Home</Link>{onBack && <button onClick={onBack}>Back to the food</button>}</header>
       <main>
         <form onSubmit={submit}>
           {!current && <div className="ways" role="group" aria-label="How to start">

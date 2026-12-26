@@ -49,7 +49,7 @@ it("reads an answer aloud, without marks or contact details", async () => {
   const spoken = await post("speak", { text: "**Pav Bhaji** is ₹114.\nWrite to asha@example.com", language: "hi-IN" });
   expect([spoken.statusCode, spoken.headers["content-type"], spoken.body]).toEqual([200, "audio/mpeg", "mp3"]);
   const body = JSON.parse(sent[0]!.init.body as string);
-  expect(body).toEqual({ text: "Pav Bhaji is 114 rupees. Write to [email removed]", language_code: "hi-IN", model: "bulbul:v4-flash", output_audio_codec: "mp3" });
+  expect(body).toEqual({ text: "Pav Bhaji is 114 rupees. Write to [email removed]", language_code: "hi-IN", model: "bulbul:v4-flash", speaker: "aparna_hi_customer", output_audio_codec: "mp3" });
   expect(await usage()).toMatchObject({ characters: body.text.length, costMicroUsd: speakingCost(body.text.length) });
   await app.close();
 });

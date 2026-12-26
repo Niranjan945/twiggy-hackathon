@@ -32,7 +32,7 @@ export function CartCard({ cart, busy, onQuantity, onReview, onMenu }: { cart: C
       {cart.budget && <div className={`gauge ${over > 0 ? "over" : ""}`}><i><b style={{ width: `${Math.min(100, (cart.total / cart.budget.limit) * 100)}%` }} /></i>
         <p>{over > 0 ? `${rupees(over)} over your ${rupees(cart.budget.limit)} ${cart.budget.is_hard_limit ? "limit. Remove something to continue." : "budget. You can still order."}` : `${rupees(cart.budget.limit - cart.total)} left of your ${rupees(cart.budget.limit)} ${cart.budget.is_hard_limit ? "limit" : "budget"}`}</p></div>}
       {restaurant && !restaurant.is_open && <p className="problem">This restaurant has closed, so it can’t take the order.</p>}
-      <button className="button go" disabled={busy || restaurant?.is_open === false || (over > 0 && cart.budget!.is_hard_limit)} onClick={onReview}>Review order</button>
+      <div className="act"><button className="button go" disabled={busy || restaurant?.is_open === false || (over > 0 && cart.budget!.is_hard_limit)} onClick={onReview}>Review order</button></div>
       <p className="small">Nothing is ordered yet.</p>
     </section>
   );
@@ -55,10 +55,10 @@ export function Receipt({ preview, busy, onApprove, onReview, onClose }: { previ
       <ul>{preview.items.map((item) => <li key={item.dish_id}><span>{item.quantity} × {item.name}</span><span>{rupees(item.line_price)}</span></li>)}</ul>
       <Totals cart={preview} />
       <dl className="where"><div><dt>Deliver to</dt><dd>{preview.delivery_address}</dd></div><div><dt>Takes about</dt><dd>{preview.delivery_minutes} minutes</dd></div></dl>
-      {seconds === 0 ? <><p className="problem">This preview has expired. Check the order again to continue.</p><button className="button go" disabled={busy} onClick={onReview}>Check again</button></>
+      <div className="act">{seconds === 0 ? <><p className="problem">This preview has expired. Check the order again to continue.</p><button className="button go" disabled={busy} onClick={onReview}>Check again</button></>
         : again ? <><p className="warning" role="alert">This order is above ₹2,000. Do you really want to spend {rupees(preview.total)}?</p><button className="button go" disabled={busy} onClick={() => onApprove(true)}>Yes, spend {rupees(preview.total)}</button></>
         : <button className="button go" disabled={busy} onClick={() => (preview.needs_extra_confirmation ? setAgain(true) : onApprove(false))}>{busy ? "Placing your order…" : `Yes, order for ${rupees(preview.total)}`}</button>}
-      <button className="button quiet" disabled={busy} onClick={onClose}>Not yet, go back</button>
+      <button className="button quiet" disabled={busy} onClick={onClose}>Go back</button></div>
       {seconds > 0 && <p className="small">Held until {indiaClock(preview.expires_at)}, for {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, "0")} more. This is a demonstration, so you pay nothing.</p>}
     </section>
   );

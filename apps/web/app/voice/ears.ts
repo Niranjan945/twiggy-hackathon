@@ -24,13 +24,13 @@ export async function record(signal: AbortSignal, onLevel: (level: number) => vo
   recorder.ondataavailable = (e) => { if (e.data.size > 0) parts.push(e.data); };
   return new Promise((resolve) => {
     const began = performance.now();
-    let noise = 0.01, loud = 0, last = 0, spoke = false;
+    let noise = 0.004, loud = 0, last = 0, spoke = false;
     const timer = setInterval(() => {
       meter.getFloatTimeDomainData(wave);
       const level = Math.sqrt(wave.reduce((sum, v) => sum + v * v, 0) / wave.length);
       const now = performance.now();
       onLevel(Math.min(1, level * 9));
-      const speech = level > Math.max(0.012, noise * 2.6);
+      const speech = level > Math.max(0.008, noise * 2.4);
       // The room's own sound, learned while nobody talks.
       if (!speech) noise = noise * 0.95 + level * 0.05;
       loud = speech ? loud + 1 : Math.max(0, loud - 1);
@@ -54,7 +54,7 @@ const recogniser = (): (new () => Recogniser) | undefined => {
 export const canWake = () => recogniser() !== undefined;
 
 /** Waits for "Genie", without a sound. Reports the words that followed in the same breath, if any. */
-export function waitForName(language: string, on: { heard: (command: string) => void; called: () => void; blocked: () => void }): () => void {
+export function waitForName(language: string, on: { heard: (command: string) => void; called: () => void; blocked: () => void; deaf: () => void }): () => void {
   const Recognition = recogniser();
   if (!Recognition) return () => {};
   let over = false, wait = 300;
@@ -84,7 +84,7 @@ export function waitForName(language: string, on: { heard: (command: string) => 
     };
     ear.onerror = (e) => {
       if (e.error === "not-allowed" || e.error === "service-not-allowed" || e.error === "audio-capture") { stop(); on.blocked(); }
-      else if (e.error !== "no-speech" && e.error !== "aborted") wait = Math.min(30_000, wait * 2);
+      else if (e.error !== "no-speech" && e.error !== "aborted") { wait = Math.min(30_000, wait * 2); on.deaf(); }
     };
     // Browsers end a silent session by themselves after a while.
     ear.onend = () => { if (!over && command === null) pause = setTimeout(begin, wait); };
@@ -114,11 +114,13 @@ export function dictate(language: string, signal: AbortSignal, onWords: (text: s
   });
 }
 
-/** Says one sentence with the browser's own voice. Without a voice for the language there is no sound: the words are on the screen. */
+const WOMAN = /female|heera|neerja|swara|kalpana|shruti|zira|aria|jenny|samantha|veena|lekha|google (?!uk english male)/i;
+/** Says one sentence with the browser's own voice, a woman's where there is one. Without a voice for the language there is no sound: the words are on the screen. */
 export function browserVoice(text: string, language: string, signal: AbortSignal): Promise<void> {
   const speech = window.speechSynthesis;
   const voices = speech?.getVoices().filter((v) => v.lang.replace("_", "-").startsWith(language.slice(0, 2))) ?? [];
-  const voice = voices.find((v) => v.lang.replace("_", "-") === language) ?? voices[0];
+  const here = voices.filter((v) => v.lang.replace("_", "-") === language);
+  const voice = here.find((v) => WOMAN.test(v.name)) ?? voices.find((v) => WOMAN.test(v.name)) ?? here[0] ?? voices[0];
   if (!voice || signal.aborted) return Promise.resolve();
   return new Promise((resolve) => {
     // Some browsers never report the end.

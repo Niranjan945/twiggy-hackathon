@@ -1,4 +1,4 @@
-/** The dishes behind every menu, without their "(Large)" or "(Combo)" endings. Used only to choose a picture and to explain the rules on the landing page; what can be ordered always comes from the API. */
+/** The dishes behind every menu, without their "(Large)" or "(Combo)" endings. Used only to choose a photo and to show the rules at sign-up; what can be ordered always comes from the API. */
 export type Base = { name: string; type: "veg" | "egg" | "nonveg"; jain?: boolean; has?: string[]; cuisine: string };
 
 const dish = (cuisine: string, name: string, type: Base["type"], has: string[] = [], jain = false): Base => ({ cuisine, name, type, has, jain });
@@ -22,15 +22,13 @@ export const DISHES: Base[] = [
   dish("Seafood", "Prawn Curry", "nonveg", ["shellfish"]), dish("Seafood", "Crab Masala", "nonveg", ["shellfish"]), dish("Seafood", "Fish Fry", "nonveg"), dish("Seafood", "Veg Thali (Coastal)", "veg", ["dairy"]),
 ];
 
-export const CUISINES = ["Biryani", "South Indian", "North Indian", "Street Food", "Chinese", "Seafood", "Healthy", "Desserts"];
-
 export const slug = (name: string) => name.toLowerCase().replace(/[^a-z]+/g, "-").replace(/-$/, "");
 
 const byLength = [...DISHES].sort((a, b) => b.name.length - a.name.length);
-/** The picture for a dish on a menu, or null if we have none that fits. */
-export function picture(dishName: string): string | null {
+/** The photo for a dish on a menu, or null if we have none that fits. */
+export function picture(dishName: string, small = false): string | null {
   const known = byLength.find((d) => dishName.startsWith(d.name));
-  return known ? `/food/${slug(known.name)}.webp` : null;
+  return known ? `/food/${small ? "small/" : ""}${slug(known.name)}.webp` : null;
 }
 /** One dish stands for each cuisine. */
 export const COVER: Record<string, string> = {

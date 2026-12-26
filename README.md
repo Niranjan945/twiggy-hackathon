@@ -1,6 +1,6 @@
 # Twiggy Genie
 
-**Food that follows your rules.** Tell Genie what you feel like eating. It looks only at dishes that fit your diet, allergies and budget, and it orders nothing until you say yes.
+**Order food by just saying it.** Tell Genie what you feel like eating. It looks only at dishes that fit your diet, allergies and budget, and it orders nothing until you say yes.
 
 **[Open Twiggy Genie](https://twiggy-genie-web-chi.vercel.app)**. You can try it without an account.
 
@@ -104,7 +104,7 @@ Details and what the numbers do not prove: [test results](docs/test-results.md).
 | While building | Claude Code wrote most of the code, tests and documents, directed and reviewed by the team. ChatGPT helped with planning |
 | What AI got wrong | It invented dish sizes, called part of a menu "the full menu" and once approved its own order. Each mistake led to a check in code |
 
-The food pictures are our own drawings. [Weather data by Open-Meteo.com](https://open-meteo.com/) (CC BY 4.0).
+The food photos are free to use; the photographers are named on the website's [credits page](https://twiggy-genie-web-chi.vercel.app/credits). The 3D biryani on the first page is our own Blender model. [Weather data by Open-Meteo.com](https://open-meteo.com/) (CC BY 4.0).
 
 ## For developers
 

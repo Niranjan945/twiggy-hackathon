@@ -13,7 +13,7 @@ export const DIETS: [Diet, string, string][] = [
 export const ALLERGENS = ["dairy", "gluten", "peanut", "tree_nut", "soy", "egg", "shellfish"];
 export const CITIES = ["Bengaluru", "Chennai", "Delhi", "Hyderabad", "Mumbai", "Pune"];
 
-/** Why a dish does not fit, for the picture on the leaf only. The server decides about real dishes. */
+/** Why a dish does not fit, for the photos beside the sign-up form only. The server decides about real dishes. */
 export function conflict(dish: Base, diet: Diet | undefined, allergens: string[]): string | null {
   const listed = dish.has?.find((a) => allergens.includes(a));
   if (listed) return `contains ${listed.replace("_", " ")}`;
@@ -23,7 +23,7 @@ export function conflict(dish: Base, diet: Diet | undefined, allergens: string[]
   return null;
 }
 
-export const LEAF = ["Hyderabadi Chicken Biryani", "Masala Dosa", "Prawn Curry", "Paneer Butter Masala", "Idli Sambar", "Gulab Jamun", "Lemon Rice", "Egg Fried Rice"].map((name) => DISHES.find((d) => d.name === name)!);
+export const TABLE = ["Hyderabadi Chicken Biryani", "Masala Dosa", "Prawn Curry", "Paneer Butter Masala", "Idli Sambar", "Gulab Jamun", "Lemon Rice", "Egg Fried Rice"].map((name) => DISHES.find((d) => d.name === name)!);
 
 /** Shared accounts for visitors, also listed in the README. Their password is public on purpose. */
 export const DEMOS = [["Vegetarian, no peanut", "asha.demo@example.com"], ["Eats everything", "ravi.demo@example.com"], ["Jain, no dairy", "meera.demo@example.com"]] as const;

@@ -131,4 +131,5 @@ Both parts run on Vercel with Node 22. Every merge into `main` puts the new vers
 ## Changing things
 
 - After changing Genie's instructions or a tool's behaviour, change `PROMPT_VERSION` in `apps/api/src/agent/turn.ts`.
-- After changing `apps/web/scripts/draw-food.ts`, run `node apps/web/scripts/draw-food.ts` and commit the new pictures.
+- The 3D food on the landing page comes from `apps/web/scripts/biryani.py` (Blender) and `pack_story.py`. Both say at the top how to run them. The page itself is drawn by `apps/web/app/scene.ts`.
+- A new food photo needs a free licence, a large and a small copy in `apps/web/public/food`, and a line in `apps/web/app/credits/photos.ts`. Never show meat, fish or egg for a vegetarian dish.

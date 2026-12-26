@@ -4,10 +4,10 @@ A floating Genie is on every page. It is silent until you call it, like Alexa. V
 
 ## How it feels
 
-1. Tap Genie once and choose whether it may wait for "Hey Genie". After that, call it whenever the page is open.
+1. Tap the microphone. Genie listens at once. After the first talk it asks whether it may wait for "Hey Genie", so that you can call it without touching anything.
 2. It greets you by name: "Hi Asha! What would you like to eat?"
 3. Speak. It hears when you stop, does what you asked, shows it on the page, tells you, and listens again.
-4. Say "thank you" or "stop", or say nothing for 7 seconds, and it goes quiet.
+4. Say "thank you" or "stop", or say nothing for 7 seconds, and it goes quiet. If it heard nothing at all, it tells you to check the microphone.
 
 | You say | What happens |
 |---|---|
@@ -48,7 +48,7 @@ Not logged in, or the session has ended? Genie says so, opens the login page, an
 
 ## Limits
 
-- "Hey Genie" needs a browser with speech recognition, such as Chrome. Elsewhere, tap Genie.
+- "Hey Genie" needs a browser with speech recognition, such as Chrome. Elsewhere, tap the microphone.
 - It works only while the website is open.
 - Before a login, your sentence is written down by the browser, and Genie answers with the browser's own voice. If it has none for your language, you only see the words.
 
@@ -62,6 +62,7 @@ From its documentation, read on 26 December 2026. Prices are without tax.
 
 - Speech to text: `saaras:v4`, at most 30 seconds per recording, ₹0.49 a minute.
 - Text to speech: `bulbul:v4-flash`, ₹2.00 per 1,000 characters. We read at most 400.
+- Voices: women's voices, `aparna_en_companion`, `aparna_hi_customer` and `sravani_te_companion`. Without a name, Sarvam uses a man reading an advertisement. A name belongs to one model: change both together (TD-72).
 - Error 402 means that the credit is used up. Genie says so, and typing still works.
 
 Sources: [speech to text](https://docs.sarvam.ai/api-reference-docs/speech-to-text/transcribe), [text to speech](https://docs.sarvam.ai/api-reference-docs/text-to-speech/convert), [prices](https://docs.sarvam.ai/api/getting-started/pricing).

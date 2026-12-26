@@ -1,8 +1,8 @@
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { call, logIn, saveProfile, signUp } from "../api";
-import { Leaf } from "../Leaf";
 import { ALLERGENS, CITIES, DEMO_PASSWORD, DEMOS, DIETS, session, type Diet, type Login, type Rules } from "../rules";
+import { Table } from "../Table";
 import { Logo, plain, rupees } from "../ui";
 
 const BUDGETS = [300, 500, 1000];
@@ -14,7 +14,7 @@ export function Setup({ current, last, warning, message, wish, onReady, onBack, 
   current: Login | null; last: Rules | null; warning?: string; message?: string; wish: string | null; onReady: (login: Login) => void; onBack?: () => void; onLeave: () => void;
 }) {
   const person = current?.person;
-  const [chosen, setWay] = useState<Way>(() => (message || session.get("aloud") ? "login" : "signup"));
+  const [chosen, setWay] = useState<Way>(() => (message || session.get("aloud") ? "login" : session.get<Way>("way") ?? "signup"));
   const way: Way | "profile" = person ? "profile" : current ? "test" : chosen;
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -51,7 +51,7 @@ export function Setup({ current, last, warning, message, wish, onReady, onBack, 
   const go = { signup: "Create account", login: "Log in", test: current ? "Save and start fresh" : "Show me the food", profile: "Save" }[way];
   return (
     <div className="setup">
-      <header><Link href="/" aria-label="Twiggy Genie, home"><Logo /></Link>{onBack && <button onClick={onBack}>Back to the food</button>}</header>
+      <header><Link href="/" aria-label="Twiggy Genie, home"><Logo /></Link><Link href="/">Home</Link>{onBack && <button onClick={onBack}>Back to the food</button>}</header>
       <main>
         <form onSubmit={submit}>
           {!current && <div className="ways" role="group" aria-label="How to start">
@@ -102,7 +102,7 @@ export function Setup({ current, last, warning, message, wish, onReady, onBack, 
             <button type="button" className="button quiet" disabled={busy} onClick={leave}>Log out</button>
           </section>}
         </form>
-        <div className="side"><Leaf diet={diet} allergens={allergens} /></div>
+        <Table diet={diet} allergens={allergens} />
       </main>
     </div>
   );

@@ -5,6 +5,11 @@
 export const LANGUAGES = ["en-IN", "hi-IN", "te-IN", "ta-IN", "kn-IN", "ml-IN", "mr-IN", "bn-IN", "gu-IN", "pa-IN", "od-IN"] as const;
 export type Language = (typeof LANGUAGES)[number];
 
+/** Women's voices. Sarvam's own default is a man reading an advertisement. A voice belongs to one model: any other model would refuse these names. */
+const VOICE_MODEL = "bulbul:v4-flash";
+const VOICES: Partial<Record<Language, string>> = { "hi-IN": "aparna_hi_customer", "te-IN": "sravani_te_companion" };
+const VOICE = "aparna_en_companion";
+
 const BASE = "https://api.sarvam.ai";
 const TIMEOUT_MS = 15_000;
 export const LONGEST_RECORDING_S = 30;
@@ -69,7 +74,7 @@ export function sarvam({ key, hearModel, speakModel, fetch: send = fetch }: Sett
       return { text: transcript.trim(), language: LANGUAGES.find((l) => l === language_code) ?? null };
     },
     speak: async (text, language) => {
-      const { audios } = await post("/text-to-speech", JSON.stringify({ text, language_code: language, model: speakModel, output_audio_codec: "mp3" }));
+      const { audios } = await post("/text-to-speech", JSON.stringify({ text, language_code: language, model: speakModel, ...(speakModel === VOICE_MODEL && { speaker: VOICES[language] ?? VOICE }), output_audio_codec: "mp3" }));
       if (!Array.isArray(audios) || typeof audios[0] !== "string") throw new SpeechError("unavailable");
       return Buffer.from(audios[0], "base64");
     },
@@ -79,6 +84,6 @@ export function sarvam({ key, hearModel, speakModel, fetch: send = fetch }: Sett
 /** Undefined without a key: the website then hides the microphone. */
 export function speechFromEnv(env: NodeJS.ProcessEnv): (Speech & { hearModel: string; speakModel: string }) | undefined {
   if (!env.SARVAM_API_KEY) return undefined;
-  const models = { hearModel: env.SARVAM_STT_MODEL || "saaras:v4", speakModel: env.SARVAM_TTS_MODEL || "bulbul:v4-flash" };
+  const models = { hearModel: env.SARVAM_STT_MODEL || "saaras:v4", speakModel: env.SARVAM_TTS_MODEL || VOICE_MODEL };
   return { ...models, ...sarvam({ key: env.SARVAM_API_KEY, ...models }) };
 }

@@ -1,26 +1,32 @@
-/* The floating Genie: turmeric and rani pink, on every page. */
-.agent { --level: 0; --rani: #cf1259; --turmeric: #ffb60a; --plum: #3a0a22; --cream: #fff4dc; position: fixed; z-index: 15; left: 50%; bottom: max(1rem, env(safe-area-inset-bottom)); transform: translateX(-50%); display: grid; justify-items: center; gap: .45rem; width: min(27rem, calc(100vw - 2rem)); pointer-events: none; color: var(--plum); }
-.agent > :not(.aura) { pointer-events: auto; }
-.orb { position: relative; width: 4rem; height: 4rem; border-radius: 50%; overflow: hidden; isolation: isolate; background: var(--rani); box-shadow: 0 .5rem 1.5rem rgb(58 10 34 / .35), 0 0 0 calc(var(--level) * 1.1rem) rgb(207 18 89 / .22); transition: width .35s cubic-bezier(.3, 1.4, .5, 1), height .35s cubic-bezier(.3, 1.4, .5, 1), box-shadow .08s; }
-.orb:focus-visible { outline: 3px solid var(--plum); outline-offset: 4px; }
-.orb i { position: absolute; inset: -30%; border-radius: 42% 58% 55% 45%; animation: swirl 9s linear infinite; } .orb i:nth-child(1) { background: radial-gradient(circle at 30% 30%, var(--turmeric), transparent 55%); } .orb i:nth-child(2) { background: radial-gradient(circle at 70% 65%, #ff6a3d, transparent 50%); animation-duration: 6.5s; animation-direction: reverse; } .orb i:nth-child(3) { background: radial-gradient(circle at 60% 25%, #ff7db0, transparent 42%); animation-duration: 12s; }
-.orb b { position: absolute; left: 22%; top: 13%; width: 34%; height: 20%; border-radius: 50%; background: rgb(255 255 255 / .55); rotate: -28deg; filter: blur(2px); }
-@keyframes swirl { to { transform: rotate(1turn); } }
-.is-off .orb { width: 3.25rem; height: 3.25rem; } .is-off .orb i { animation-play-state: paused; } .is-asleep .orb { width: 3.25rem; height: 3.25rem; animation: breathe 3.6s ease-in-out infinite; }
-.is-listening .orb i { animation-duration: 3s; } .is-listening .orb { scale: calc(1 + var(--level) * .22); } .is-thinking .orb i { animation-duration: .9s; } .is-speaking .orb { animation: talk .55s ease-in-out infinite alternate; }
-@keyframes breathe { 50% { scale: 1.06; } } @keyframes talk { from { scale: .97; } to { scale: 1.1; } }
-.agent-label { display: flex; align-items: center; gap: .7rem; padding: .25rem .9rem; border-radius: 2rem; background: var(--plum); color: var(--cream); font-size: .92rem; font-weight: 650; box-shadow: 0 .3rem .9rem rgb(58 10 34 / .25); } .agent-label button { min-height: 1.75rem; text-decoration: underline; text-underline-offset: .2em; color: var(--turmeric); }
-.agent-card { width: 100%; display: grid; gap: .6rem; max-height: 42vh; overflow-y: auto; padding: 1.1rem 1.3rem; border-radius: 1.6rem; background: var(--cream); box-shadow: 0 1rem 2.5rem rgb(58 10 34 / .3); animation: rise .35s cubic-bezier(.2, 1.2, .4, 1); } .agent-card:not(:has(*)) { display: none; }
-@keyframes rise { from { opacity: 0; transform: translateY(1.2rem) scale(.96); } }
-.agent-card h2 { font-size: 1.35rem; } .agent-card .you { justify-self: end; max-width: 90%; color: var(--rani); font-weight: 650; text-align: right; } .agent-card .genie { display: block; border: 0; background: none; font-size: 1.1rem; font-weight: 600; line-height: 1.4; white-space: pre-wrap; } .agent-card ul { display: grid; gap: .3rem; justify-items: center; font-weight: 600; }
-.agent-card div { display: flex; flex-wrap: wrap; gap: .5rem; } .agent-card button { flex: 1 1 10rem; min-height: 2.9rem; padding: 0 1rem; border-radius: 1rem; font-weight: 700; box-shadow: inset 0 0 0 2px var(--plum); } .agent-card .tongues button { flex-basis: 6rem; } .agent-card [aria-pressed=true] { background: var(--plum); color: var(--cream); } .agent-card .yes { background: var(--rani); color: #fff; box-shadow: none; }
-.aura { position: fixed; inset: auto -50vw calc(-1 * max(1rem, env(safe-area-inset-bottom))); height: 34vh; z-index: -1; background: radial-gradient(60% 100% at 50% 100%, rgb(207 18 89 / .5), rgb(255 182 10 / .28) 45%, transparent 75%); opacity: calc(.55 + var(--level) * .45); animation: rise .5s; }
-@media (max-width: 760px) { .shop ~ .agent, body:has(.shop) .agent { bottom: 4.4rem; } .agent-card { max-height: 34vh; } }
-/* On the order page the chat already shows the whole talk, and the dishes must stay visible: only the latest words, beside Genie. */
-body:has(.shop) .agent:is(.is-listening, .is-thinking, .is-speaking) { grid-template-columns: auto 1fr; align-items: center; justify-items: start; column-gap: .8rem; width: min(40rem, calc(100vw - 1.5rem)); padding: .6rem .8rem; border-radius: 1.8rem; background: var(--cream); box-shadow: 0 .8rem 2.2rem rgb(58 10 34 / .32); }
-body:has(.shop) .agent:is(.is-listening, .is-thinking, .is-speaking) > .orb { grid-row: 1 / 3; }
-body:has(.shop) .agent:is(.is-listening, .is-thinking, .is-speaking) > .agent-card { grid-column: 2; grid-row: 1; max-height: 6.5rem; padding: 0; border-radius: 0; background: none; box-shadow: none; }
-body:has(.shop) .agent-card > p:not(:last-child, .problem) { display: none; } body:has(.shop) .agent-card .you { justify-self: start; text-align: left; } body:has(.shop) .agent-card .genie { font-size: 1rem; white-space: normal; }
-body:has(.shop) .agent:is(.is-listening, .is-thinking, .is-speaking) > .agent-label { grid-column: 2; grid-row: 2; padding: 0; background: none; box-shadow: none; color: var(--rani); }
-body:has(.shop) .agent .agent-card ul { justify-items: start; font-size: .95rem; gap: 0; }
-body:has(.shop) .aura { display: none; }
+/* The floating Genie: one microphone, on every page. A quiet pill while it waits, a talk panel while it is awake. */
+.agent { --level: 0; --rani: #cf1259; --turmeric: #ffb60a; --plum: #3a0a22; --cream: #fff4dc; position: fixed; z-index: 15; right: var(--side, 1.5rem); bottom: max(1.2rem, env(safe-area-inset-bottom)); display: grid; grid-template-columns: auto auto; align-items: center; justify-content: center; gap: 0 .7rem; padding: .35rem 1.1rem .35rem .35rem; border-radius: 2rem; background: #fff; color: var(--plum); box-shadow: 0 .5rem 1.8rem rgb(58 10 34 / .28); }
+.orb { position: relative; display: grid; place-items: center; flex: none; width: 3.1rem; height: 3.1rem; border-radius: 50%; background: var(--rani); color: #fff; transition: background .2s; } .orb:hover { background: #a90c47; } .orb svg { width: 55%; height: 55%; } .orb:focus-visible { outline: 3px solid var(--plum); outline-offset: 3px; }
+.is-asleep .orb::after { content: ""; position: absolute; inset: 0; border-radius: 50%; box-shadow: 0 0 0 2px var(--rani); animation: ring 2.6s ease-out infinite; pointer-events: none; } @keyframes ring { from { opacity: .7; } to { opacity: 0; scale: 1.4; } }
+.mic { display: flex; align-items: center; justify-content: center; gap: 1rem; }
+.agent-label { display: flex; align-items: center; gap: .8rem; font-weight: 650; white-space: nowrap; } .agent-label button { min-height: 2.75rem; font-size: .92rem; font-weight: 600; text-decoration: underline; text-underline-offset: .2em; color: var(--rani); }
+
+/* Questions, settings and problems stand above the pill */
+.agent-card { display: grid; gap: .7rem; } .agent:not(.awake) .agent-card { position: absolute; right: 0; bottom: calc(100% + .7rem); width: min(23rem, calc(100vw - 2rem)); max-height: 68dvh; overflow-y: auto; padding: 1.2rem 1.3rem; border-radius: 1.5rem; background: var(--cream); box-shadow: 0 .8rem 2.4rem rgb(58 10 34 / .3); animation: lift .3s cubic-bezier(.2, 1, .4, 1); } .agent-card:not(:has(*)) { display: none !important; }
+@keyframes lift { from { opacity: 0; translate: 0 1rem; } }
+.agent-card h2 { font-size: 1.3rem; } .agent-card div { display: flex; flex-wrap: wrap; gap: .5rem; } .agent-card button { flex: 1 1 9rem; min-height: 2.75rem; padding: 0 .9rem; border-radius: 1.4rem; font-weight: 700; box-shadow: inset 0 0 0 1.5px var(--plum); } .agent-card .tongues button { flex-basis: 5rem; } .agent-card [aria-pressed=true] { background: var(--plum); color: #fff; } .agent-card .yes { background: var(--rani); color: #fff; box-shadow: none; }
+
+/* Awake: what was said on top, the microphone and its waves below */
+.awake { grid-template-columns: minmax(0, 1fr); align-content: end; justify-items: center; gap: .7rem; width: min(24rem, calc(100vw - 2rem)); padding: 1.2rem 1.2rem .9rem; border-radius: 1.8rem; background: var(--cream); animation: lift .3s cubic-bezier(.2, 1, .4, 1); }
+.awake .agent-card { width: 100%; max-height: 34dvh; overflow-y: auto; } .awake .you { justify-self: end; max-width: 88%; padding: .45rem .9rem; border-radius: 1.2rem 1.2rem .3rem; background: var(--plum); color: #fff; } .awake .agent-card > .genie, .awake .problem { text-align: center; } .awake .genie { display: block; border: 0; font-size: 1.1rem; font-weight: 600; line-height: 1.4; white-space: pre-line; } .awake ul { display: grid; gap: .3rem; justify-items: center; text-align: center; font-weight: 600; }
+.awake .orb { width: 4rem; height: 4rem; box-shadow: 0 0 0 calc(.35rem + var(--level) * .8rem) rgb(207 18 89 / .18); transition: box-shadow .08s; } .awake .agent-label { min-height: 1.6rem; color: var(--rani); }
+.is-thinking .orb::after { content: ""; position: absolute; inset: -.45rem; border-radius: 50%; border: 3px solid var(--turmeric); border-right-color: transparent; animation: spin .9s linear infinite; } @keyframes spin { to { rotate: 1turn; } }
+.waves { display: flex; align-items: center; gap: .3rem; height: 2.6rem; } .waves i { width: .3rem; height: calc(.35rem + var(--level) * var(--tall)); border-radius: 1rem; background: var(--rani); transition: height .09s; } .waves i:nth-child(odd) { --tall: 1.3rem; background: var(--turmeric); } .waves i:nth-child(even) { --tall: 2.2rem; } .is-thinking .waves i { opacity: .35; }
+.is-speaking .waves i { height: 1.7rem; animation: speak .5s ease-in-out infinite alternate; } .waves i:nth-child(2) { animation-delay: -.2s !important; } .waves i:nth-child(3) { animation-delay: -.35s !important; } .waves i:nth-child(4) { animation-delay: -.1s !important; } @keyframes speak { from { scale: 1 .25; } }
+
+/* On the order page Genie has its own place at the foot of the right column, so it covers no food and no button. */
+@media (min-width: 861px) {
+  body:has(.shop) .agent { --column: clamp(21rem, 27vw, 25rem); right: 1rem; bottom: 1rem; width: calc(var(--column) - 2rem); }
+  body:has(.shop) .agent:not(.awake) { background: #fbf3ec; box-shadow: none; } body:has(.shop) .agent:not(.awake) .agent-card { width: 100%; }
+  body:has(.agent) .shop > :is(aside, .genie) { margin-bottom: 5.4rem; } body:has(.awake) .shop > :is(aside, .genie) { margin-bottom: 14rem; } body:has(.awake) .shop .composer { display: none; }
+  body:has(.shop) .awake { height: 12.2rem; align-content: center; } body:has(.shop) .awake .agent-card { max-height: 4.6rem; } body:has(.shop) .awake .agent-card > p:not(:last-child, .problem) { display: none; } body:has(.shop) .awake .genie { font-size: 1rem; line-height: 1.35; }
+}
+@media (min-width: 861px) and (max-width: 1080px) { body:has(.shop) .agent { --column: 20rem; } }
+@media (max-width: 860px) {
+  .agent { right: 50%; translate: 50% 0; width: max-content; max-width: calc(100vw - 1.5rem); } .agent:not(.awake) .agent-card { right: 50%; translate: 50% 0; animation: none; } .awake { width: calc(100vw - 1.5rem); max-width: 26rem; animation: none; }
+  body:has(.shop) .agent { bottom: calc(4.6rem + env(safe-area-inset-bottom)); } body:has(.shop) .awake .agent-card { max-height: 5rem; } body:has(.shop) .awake .agent-card > p:not(:last-child, .problem) { display: none; }
+}

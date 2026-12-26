@@ -64,14 +64,16 @@ None of the 193 requests failed. The very first one took 1.6 seconds: after a qu
 
 The time is until the main content shows, the middle of three visits. On a slow phone both pages are slower than the 2.5 seconds that Google recommends. The pages hardly move while loading.
 
+The table is from before the new design (TD-71). On this laptop the new first page downloads 2.3 MB while it is scrolled, 1.6 MB on a phone screen. It draws 60 pictures a second here, and 51 with the processor slowed down four times.
+
 ## How much space does it use?
 
 | What | Size |
 |---|---|
 | Database, with 3,000 dishes and all accounts so far | 10 MB |
 | The API as one packed file | 1.2 MB |
-| Food pictures and other images | 1.3 MB |
-| All files in this repository | 2.9 MB |
+| Food photos and the 3D story | 4.3 MB |
+| All files in this repository | 6.3 MB |
 
 Dishes take 0.6 MB. Orders and chats grow slowly.
 

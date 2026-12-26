@@ -8,6 +8,8 @@ The ordering API, `/mcp`, evaluations, chat agent (tested with real Nova 2 Lite)
 
 Group orders, "your usual", ideas for hour and weather, live order updates and Hinglish allergy words are TD-66 to TD-70. None of them is a tool. Group orders end in the host's own cart through `addToCart`; never tell a friend which rule of the host hides a dish.
 
+The first page is a scroll story made from Blender frames (`apps/web/scripts`), without a menu bar (TD-71). Every dish photo needs a free licence and an entry in `apps/web/app/credits/photos.ts`; a vegetarian dish never shows meat, fish or egg.
+
 ## Never change (competition contract)
 
 - MCP tool names: `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`.

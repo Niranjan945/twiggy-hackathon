@@ -32,7 +32,7 @@ Tested with the real AI, Amazon Nova 2 Lite. A test "customer" picks the first s
 - In the failed talk, the AI repeated an old preview from memory. The yes was refused and nothing was ordered. Code now makes a new preview.
 - With the instructions of version `2026-12-26.3`, the 8 menu tricks, 3 longer talks and 4 of the 40 requests were repeated, and all passed. **All 40 have not been repeated.**
 - Version `2026-12-26.4` changes only messages that ask to find or see food (TD-62). It was tested with a scripted AI, not yet with the real one.
-- Version `2026-12-26.5` makes answers shorter and corrects false promises (TD-63). It was tested with a scripted AI too.
+- Version `2026-12-26.6` makes answers shorter and corrects false promises (TD-63). One conversation of nine messages was repeated with the real AI, not the full table.
 - Later checks found mistakes that the table does not count: "gluten-free" claims, and "on its way" for an order that was only placed. Code now corrects both.
 - Results change a little from run to run.
 
@@ -79,7 +79,7 @@ Dishes take 0.6 MB. Orders and chats grow slowly.
 ## What we have not tested
 
 - Hundreds of people at the same time. A big test would use up the free plans.
-- Voice with the real speech service. It was tested in Chrome with a stand-in.
+- Voice with real people. Two sentences from a computer voice were understood by the real service.
 - Other browsers than Chrome on the live website.
 - A full check for people who use a screen reader.
 

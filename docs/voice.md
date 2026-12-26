@@ -1,6 +1,6 @@
 # Voice
 
-**Built and tested with a stand-in. Not yet tried with the real speech service, and not switched on for the live website.** Voice is an optional bonus (TD-60).
+**Built.** One English and one Hindi sentence, spoken by a computer voice, came back from the real service with every word right (26 December 2026). Voice is an optional bonus (TD-60).
 
 ## How it feels
 

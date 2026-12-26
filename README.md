@@ -67,7 +67,7 @@ The last two are for apps, so they show an error in a browser.
 | Ordering from other AI apps, with eight tools | Done |
 | Safety checks and spending limits | Done |
 | Live website | Done, tested on 26 December 2026 |
-| [Voice](docs/voice.md): speak to Genie and hear the answer | Built, not yet switched on for the live website |
+| [Voice](docs/voice.md): speak to Genie and hear the answer | Built, tried with two sentences in English and Hindi |
 | Group orders | Not built |
 
 ## How well it works

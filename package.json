@@ -15,6 +15,7 @@
     "db:generate": "pnpm --filter @twiggy/db generate",
     "db:inspect": "pnpm --filter @twiggy/db inspect-target",
     "db:migrate": "pnpm --filter @twiggy/db migrate",
+    "db:grants": "pnpm --filter @twiggy/db grant-app-role",
     "db:app-role": "pnpm --filter @twiggy/db create-app-role",
     "db:rollback": "pnpm --filter @twiggy/db rollback",
     "db:import": "pnpm --filter @twiggy/db import-dataset",

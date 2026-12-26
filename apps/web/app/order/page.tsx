@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { call, chat, placeOrder, RequestError, type Cart, type ChatEvent, type Menu, type Order, type Preview, type SearchResult } from "../api";
+import { call, chat, followOrder, placeOrder, RequestError, type Cart, type ChatEvent, type Menu, type Order, type Preview, type Group, type SearchResult, type Suggestions } from "../api";
 import { DIETS, session, type Login } from "../rules";
 import { bridge, type Reply } from "../voice/bridge";
 import type { Language } from "../voice/phrases";
@@ -40,6 +41,12 @@ export default function OrderPage() {
   </>;
 }
 
+/** What Genie writes in the chat, by itself, when the order moves on. */
+const NEWS: Record<string, (from: string) => string> = {
+  ACCEPTED: (from) => `${from} accepted your order.`, PREPARING: (from) => `${from} is cooking your food now.`,
+  OUT_FOR_DELIVERY: (from) => `Your food from ${from} is on its way.`, DELIVERED: (from) => `Your order from ${from} was delivered. Enjoy your meal!`,
+};
+const RETRY_MS = 5_000;
 const SPICE = { "": {}, mild: { max_spice: "2" }, hot: { min_spice: "3" } };
 
 function Shop({ token, rules, person, onEnd, onEdit }: Login & { onEnd: () => void; onEdit: (warning: string) => void }) {
@@ -56,6 +63,9 @@ function Shop({ token, rules, person, onEnd, onEdit }: Login & { onEnd: () => vo
   const [thinking, setThinking] = useState(false);
   const [loading, setLoading] = useState(false);
   const [stale, setStale] = useState(false);
+  const [now, setNow] = useState<Suggestions | null>(null);
+  const [together, setTogether] = useState<string | null>(null);
+  const router = useRouter();
   const [notice, setNotice] = useState<{ text: string; bad: boolean } | null>(null);
   const conversation = useRef<string | undefined>(undefined);
   const lastResults = useRef<View | null>(null);
@@ -139,6 +149,8 @@ function Shop({ token, rules, person, onEnd, onEdit }: Login & { onEnd: () => vo
     refreshCart().catch(fail);
     void refreshOrder();
     call<{ cuisines: { cuisine: string; restaurants: number }[] }>("/cuisines", token).then((r) => setCuisines(r.cuisines)).catch(() => {});
+    call<Suggestions>("/suggestions", token).then(setNow).catch(() => {});
+    setTogether(session.get<string>("group"));
     const wish = session.get<string>("wish");
     const browse = session.get<string>("browse");
     session.set("wish", null);
@@ -169,9 +181,26 @@ function Shop({ token, rules, person, onEnd, onEdit }: Login & { onEnd: () => vo
   const moving = order !== null && order.status !== "DELIVERED" && order.status !== "CANCELLED";
   useEffect(() => {
     if (!moving) return;
-    const timer = setInterval(refreshOrder, 15_000);
-    return () => clearInterval(timer);
-  }, [moving, refreshOrder]);
+    const left = new AbortController();
+    void (async () => {
+      while (!left.signal.aborted) {
+        const started = Date.now();
+        // The server ends each connection after a while, and then we connect again.
+        try { await followOrder(token, left.signal, (next) => { setOrder(next); setStale(false); }); } catch { if (!left.signal.aborted) await refreshOrder(); }
+        if (Date.now() - started < RETRY_MS) await new Promise((resolve) => setTimeout(resolve, RETRY_MS));
+      }
+    })();
+    return () => left.abort();
+  }, [moving, token, refreshOrder]);
+  const told = useRef<{ id: string; status: string } | null>(null);
+  useEffect(() => {
+    if (!order) return;
+    const before = told.current;
+    told.current = { id: order.order_id, status: order.status };
+    // Not on opening the page: only what changes while someone is here is news.
+    const news = before?.id === order.order_id && before.status !== order.status ? NEWS[order.status]?.(order.restaurant) : undefined;
+    if (news) setEntries((all) => [...all, { from: "genie", text: news }]);
+  }, [order]);
 
   function onEvent(event: ChatEvent) {
     if (event.type === "conversation") conversation.current = event.conversation_id;
@@ -215,6 +244,11 @@ function Shop({ token, rules, person, onEnd, onEdit }: Login & { onEnd: () => vo
       });
     }
   });
+  const startGroup = (restaurant_id: string) => run(async () => {
+    const { code } = await call<Group>("/groups", token, { restaurant_id, name: (person?.name.split(" ")[0] || "Your friend").slice(0, 40) });
+    session.set("group", code);
+    router.push(`/group/${code}`);
+  });
   const review = () => run(async () => setPreview(await call<Preview>("/orders/preview", token, {})));
   const approve = (highValue: boolean) => run(async () => {
     try {
@@ -246,8 +280,9 @@ function Shop({ token, rules, person, onEnd, onEdit }: Login & { onEnd: () => vo
       </header>
       <Chat entries={entries} thinking={thinking} blocked={busy} onSay={(text) => void say(text)} onShow={(results) => { show({ kind: "results", by: "genie", results }); setTab("food"); }} onMenu={(menu) => { show({ kind: "menu", menu }); setTab("food"); }} />
       <main><FoodPanel view={view} filters={filters} cuisines={cuisines} loading={loading} cart={cart} busy={busy} city={rules.city} said={lastSaid?.from === "genie" && !thinking && !saidMenu ? lastSaid.text : null}
-        onFilter={search} onMenu={openMenu} onBack={() => (lastResults.current ? show(lastResults.current) : void search(filters))} onChoose={(d, n) => setQuantity(d.dish_id, d.name, n)} onRetry={() => search(filters)} /></main>
+        now={now} onGroup={startGroup} onFilter={search} onMenu={openMenu} onBack={() => (lastResults.current ? show(lastResults.current) : void search(filters))} onChoose={(d, n) => setQuantity(d.dish_id, d.name, n)} onRetry={() => search(filters)} /></main>
       <aside aria-label="Your order">
+        {together && !preview && <Link className="button quiet" href={`/group/${together}`}>Back to your group order</Link>}
         {preview && <Receipt key={preview.confirmation_id} preview={preview} busy={busy} onApprove={approve} onReview={review} onClose={() => setPreview(null)} />}
         {!preview && order && moving && <Track order={order} busy={busy} stale={stale} onCancel={cancel} onRefresh={refreshOrder} />}
         {!preview && <CartCard cart={cart} busy={busy} onQuantity={setQuantity} onReview={review} onMenu={openMenu} />}

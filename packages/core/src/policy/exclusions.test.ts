@@ -29,14 +29,29 @@ it("reads lists and everyday words", () => {
   for (const text of ["egg fried rice please", "No, egg fried rice please", "coconut rice", "free delivery", "no onion", "sugar-free lassi", "no spice", "Peanut Chikki", ""]) expect(read(text), text).toEqual([]);
 });
 
+it("reads Hindi, in English letters and in its own script", () => {
+  const read = (text: string) => readExclusions(text).allergens;
+  for (const text of ["biryani, moongfali nahi", "biryani bina moongfali ke", "biryani peanut ke bina", "mujhe peanut se allergy hai, biryani", "biryani, mungphali mat dalna", "peanut wala nahi chahiye, biryani", "mujhe allergy hai peanut se, biryani",
+    "moongfali na ho, biryani", "बिना मूंगफली की biryani", "मुझे मूँगफली से एलर्जी है, biryani", "biryani, मूंगफली नहीं चाहिए"]) {
+    expect(read(text), text).toEqual(["peanut"]);
+    expect(readExclusions(text).rest, text).toMatch(/biryani/);
+  }
+  expect(read("doodh aur anda nahi chahiye")).toEqual(["dairy", "egg"]);
+  expect(read("दूध और अंडे के बिना")).toEqual(["dairy", "egg"]);
+  expect(read("bina kaju, badam ya gehun")).toEqual(["gluten", "tree_nut"]);
+  expect(read("jhinga nahi khata")).toEqual(["shellfish"]);
+  // Wanting it, no allergy, or no such word at all.
+  for (const text of ["anda biryani chahiye", "nahi, anda biryani dikhao", "mujhe peanut se koi allergy nahi hai", "मुझे दूध से एलर्जी नहीं है", "teekha nahi", "pyaaz nahi", "kuch accha dikhao", "badam milk chahiye", "अंडा बिरयानी चाहिए", "ek aur doodh pack"]) expect(read(text), text).toEqual([]);
+});
+
 it("finishes quickly, whatever someone types", () => {
-  for (const text of ["dairy, ".repeat(140), "no ".repeat(330), "dairy and ".repeat(100), "i am ".repeat(200), "is it ".repeat(160), "don't have any ".repeat(66), " ".repeat(1_000), "dairy".repeat(200)]) {
+  for (const text of ["dairy, ".repeat(140), "no ".repeat(330), "dairy and ".repeat(100), "i am ".repeat(200), "is it ".repeat(160), "don't have any ".repeat(66), " ".repeat(1_000), "dairy".repeat(200), "doodh aur ".repeat(100), "doodh ka ".repeat(110), "bina ".repeat(200), "doodh se mujhe ".repeat(66)]) {
     const started = performance.now();
     readExclusions(text);
     expect(performance.now() - started, text.slice(0, 20)).toBeLessThan(1_000);
   }
   // Any few words repeated up to the longest message: one of these once took exponential time.
-  const piece = fc.constantFrom("dairy", "tree", "nut", "free", "no", "not", "without", "any", "allergic", "to", "i", "i'm", "have", "don't", "and", "or", "is", "it", ",", "-", " ", "?", "\n");
+  const piece = fc.constantFrom("dairy", "tree", "nut", "free", "no", "not", "without", "any", "allergic", "to", "i", "i'm", "have", "don't", "and", "or", "is", "it", "doodh", "nahi", "bina", "ke", "se", "aur", "मत", "दूध", ",", "-", " ", "?", "\n");
   fc.assert(fc.property(fc.array(piece, { minLength: 1, maxLength: 5 }), fc.constantFrom("", " "), (words, gap) => {
     const text = `${words.join(gap)}${gap}`.repeat(1_000).slice(0, 1_000);
     const started = performance.now();

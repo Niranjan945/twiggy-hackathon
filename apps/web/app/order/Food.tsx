@@ -1,15 +1,16 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import type { Cart, Dish, Menu, SearchResult } from "../api";
+import type { Cart, Dish, Menu, SearchResult, Suggestions } from "../api";
 import { COVER } from "../dishes";
+import { Moment } from "./Moment";
 import { Bold, Food, plain, rupees, Spice, VegMark } from "../ui";
 
 export type Filters = { query: string; cuisine: string; spice: "" | "mild" | "hot"; sort: "best" | "price" | "fastest" };
 export const NO_FILTERS: Filters = { query: "", cuisine: "", spice: "", sort: "best" };
 export type View = { kind: "results"; by: "you" | "genie"; results: SearchResult } | { kind: "menu"; menu: Menu } | { kind: "refused" };
-type Choose = (dish: Dish, quantity: number) => void;
+type Choose = (dish: Pick<Dish, "dish_id" | "name">, quantity: number) => void;
 
-export function FoodPanel({ view, filters, cuisines, loading, cart, busy, said, city, onFilter, onMenu, onBack, onChoose, onRetry }: {
-  view: View | null; filters: Filters; cuisines: { cuisine: string; restaurants: number }[]; loading: boolean; cart: Cart | null; busy: boolean; said: string | null; city: string;
+export function FoodPanel({ view, filters, cuisines, loading, cart, busy, said, city, now, onGroup, onFilter, onMenu, onBack, onChoose, onRetry }: {
+  view: View | null; filters: Filters; cuisines: { cuisine: string; restaurants: number }[]; loading: boolean; cart: Cart | null; busy: boolean; said: string | null; city: string; now: Suggestions | null; onGroup: (restaurantId: string) => void;
   onFilter: (filters: Filters) => void; onMenu: (id: string) => void; onBack: () => void; onChoose: Choose; onRetry: () => void;
 }) {
   const top = useRef<HTMLElement>(null);
@@ -26,6 +27,7 @@ export function FoodPanel({ view, filters, cuisines, loading, cart, busy, said, 
         <header><h1>{menu.name}</h1><p>{menu.cuisine} · rated {menu.rating} · {menu.dishes.length} {menu.dishes.length === 1 ? "dish" : "dishes"} for you</p>
           {menu.hidden_for_diet_or_allergens > 0 && <p className="note">{menu.hidden_for_diet_or_allergens} more {menu.hidden_for_diet_or_allergens === 1 ? "is" : "are"} left out because of your diet or allergens.</p>}
           {!menu.is_open && <p className="note stop">Closed right now, so it can’t take orders.</p>}
+          {menu.is_open && menu.delivers_to_you && <button className="button quiet" disabled={busy} onClick={() => onGroup(menu.restaurant_id)}>Order with friends</button>}
         </header>
         {menu.dishes.length > 0 ? <ul className="dishes">{[...menu.dishes].sort((a, b) => b.rating - a.rating).map(card)}</ul> : <Empty title="Nothing here fits your rules">Every dish on this menu conflicts with your diet or allergens.</Empty>}
       </section>
@@ -41,6 +43,7 @@ export function FoodPanel({ view, filters, cuisines, loading, cart, busy, said, 
         <input type="search" aria-label="Search dishes and restaurants" placeholder="Search a dish or restaurant" value={query} maxLength={100} onChange={(e) => setQuery(e.target.value)} />
         <button>Search</button>
       </form>
+      {now && view?.kind === "results" && view.by === "you" && !filters.query && !filters.cuisine && <Moment now={now} busy={busy} onAdd={(dish_id, name) => onChoose({ dish_id, name }, 1)} onCuisine={(cuisine) => onFilter({ ...NO_FILTERS, cuisine })} />}
       <ul className="rail" aria-label="Cuisines">
         {cuisines.map(({ cuisine, restaurants }) => <li key={cuisine}><button aria-pressed={filters.cuisine === cuisine} title={`${restaurants} open`} onClick={() => onFilter({ ...filters, query: "", cuisine: filters.cuisine === cuisine ? "" : cuisine })}><Food name={COVER[cuisine] ?? ""} />{cuisine}</button></li>)}
       </ul>
@@ -72,7 +75,7 @@ export function FoodPanel({ view, filters, cuisines, loading, cart, busy, said, 
 
 const Empty = ({ title, children }: { title: string; children: ReactNode }) => <div className="nothing"><h2>{title}</h2><div>{children}</div></div>;
 
-function DishCard({ dish, quantity, busy, onChoose }: { dish: Dish; quantity: number; busy: boolean; onChoose: Choose }) {
+export function DishCard({ dish, quantity, busy, onChoose }: { dish: Dish; quantity: number; busy: boolean; onChoose: Choose }) {
   return (
     <li className="dish" data-dish={dish.dish_id}>
       <div className="served"><Food name={dish.name} /></div>

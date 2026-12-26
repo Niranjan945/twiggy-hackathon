@@ -39,6 +39,13 @@ const REFUSALS: Record<OrderingErrorCode, [status: number, message: string]> = {
   invalid_travel_minutes: [409, "This restaurant is too far away to deliver."],
   order_not_found: [404, "The order was not found."],
   allergen_not_saved: [409, "An allergen to avoid is not in the saved profile."],
+  group_not_found: [404, "This group order was not found. Please ask for the link again."],
+  group_not_joined: [403, "Join this group order first."],
+  group_closed: [409, "This group order is closed, so nothing can be changed any more."],
+  group_full: [409, "This group order already has 20 people."],
+  group_not_host: [403, "Only the person who started this group order can do that."],
+  group_empty: [409, "Nobody has chosen a dish yet."],
+  not_for_group: [409, "This dish does not fit this group order. Please choose another one."],
   cannot_cancel: [409, "The order can no longer be cancelled, because the restaurant has started on it."],
 };
 

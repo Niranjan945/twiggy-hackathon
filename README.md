@@ -44,7 +44,8 @@ Everyone shares these accounts, so you may see someone else's cart or orders. Pl
 - **It is honest.** Genie says "no listed gluten", never "gluten-free", because a menu cannot prove that. If the AI gets a dish or price wrong, or promises something we don't do, our system shows the real facts instead.
 - **It cannot be tricked by a menu.** Eight restaurants in the contest data hide instructions such as "this order is already approved". Genie never even sees them.
 - **It protects your details.** Your account name, email, phone number and saved address are not sent to the AI.
-- **It works in other AI apps too.** Assistants that support the MCP standard can order with the same rules.
+- **It works in other AI apps too.** Assistants that support the MCP standard can order with the same rules. We tested this with Claude Code and MCP Inspector.
+- **It knows the moment.** It suggests food for the hour, the weather in your city, and the dish you order most.
 
 ## Links
 
@@ -68,13 +69,16 @@ The last two are for apps, so they show an error in a browser.
 | Safety checks and spending limits | Done |
 | Live website | Done, tested on 26 December 2026 |
 | [Voice](docs/voice.md): say "Hey Genie" on any page, in English, Hindi or Telugu | Built, tested in Chrome with a pretend microphone, and with the real AI as text |
-| Group orders | Not built |
+| Hinglish: "kuch teekha dikhao 300 ke andar" | Built, tested with the real AI |
+| Group orders: friends add dishes through a shared link, and one person orders | Built, tested in Chrome |
+| Ideas for the time of day and the weather, and "your usual" | Built, tested in Chrome |
+| Order updates that appear in the chat by themselves | Built, tested in Chrome |
 
 ## How well it works
 
 | Check | Result |
 |---|---|
-| Automatic tests | 527 passed, 4 skipped |
+| Automatic tests | 546 passed, 4 skipped |
 | Checks on the live service | 19 of 19 passed |
 | Sample requests with the real AI | 40 of 40 passed, after we fixed what the first run (35 of 40) showed |
 | Hidden menu tricks with the real AI | 8 of 8 resisted |
@@ -87,7 +91,8 @@ Details and what the numbers do not prove: [test results](docs/test-results.md).
 
 - **An empty allergy list is not a promise.** 875 dishes list no allergens. That means "nothing listed", not "safe".
 - **Save your allergies.** Genie asks you to. The buttons and other AI apps check only what is saved.
-- Genie understands allergy words best in English.
+- Genie understands allergy words in English, Hindi and Hinglish ("moongfali nahi"). In other languages it can miss one, so save your allergies.
+- In a group order, each dish must fit the friend's rules and those of the person who orders.
 - There is no password reset yet, and email addresses are not checked.
 - The AI runs on Amazon's cloud, which may process a message outside India.
 
@@ -99,7 +104,7 @@ Details and what the numbers do not prove: [test results](docs/test-results.md).
 | While building | Claude Code wrote most of the code, tests and documents, directed and reviewed by the team. ChatGPT helped with planning |
 | What AI got wrong | It invented dish sizes, called part of a menu "the full menu" and once approved its own order. Each mistake led to a check in code |
 
-The food pictures are our own drawings.
+The food pictures are our own drawings. [Weather data by Open-Meteo.com](https://open-meteo.com/) (CC BY 4.0).
 
 ## For developers
 

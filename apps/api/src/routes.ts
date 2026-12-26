@@ -5,6 +5,8 @@ import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { knownAllergens, knownCity } from "./auth.ts";
 import { ApiError } from "./errors.ts";
+import { toOutput } from "./format-result.ts";
+import { momentFor, type WeatherFor } from "./moment.ts";
 import { operations, toPaise, type Context, type OperationName } from "./operations.ts";
 
 const evaluatorInput = z.object({
@@ -21,7 +23,7 @@ const fromQuery = (query: unknown) => Object.fromEntries(Object.entries(query as
 const params = (request: FastifyRequest) => request.params as Record<string, string>;
 const body = (request: FastifyRequest) => (request.body ?? {}) as Record<string, unknown>;
 
-export function registerRoutes(app: FastifyInstance, options: { db: Db; contextFor: (authorization: string | undefined) => Promise<Context>; tokensPerMinute: number }) {
+export function registerRoutes(app: FastifyInstance, options: { db: Db; contextFor: (authorization: string | undefined) => Promise<Context>; tokensPerMinute: number; weatherFor: WeatherFor }) {
   const { db, contextFor } = options;
 
   /** Competition contract. Public, so it is limited by address. */
@@ -49,6 +51,12 @@ export function registerRoutes(app: FastifyInstance, options: { db: Db; contextF
   app.get("/api/cuisines", async (request) => {
     const { account } = await contextFor(request.headers.authorization);
     return { cuisines: await openCuisines(db, account) };
+  });
+
+  /** Someone's usual, and ideas for this hour and this weather. Not a tool: the chat gets the same facts in its instructions. */
+  app.get("/api/suggestions", async (request) => {
+    const { account } = await contextFor(request.headers.authorization);
+    return toOutput(await momentFor(db, account, options.weatherFor));
   });
 
   /** The user's own click. Deliberately not a tool, so the chat agent cannot approve its own orders. */

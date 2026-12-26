@@ -38,7 +38,7 @@ Limit: the website's own buttons and other AI apps do not know what was said in 
 
 **TD-62: "Find" never fills the cart.** When a message only asks to see food, the AI does not get the tools that change the cart or make a preview.
 *Example: "find paneer biryani" shows dishes. "Find paneer biryani and add it" also fills the cart.*
-Limit: it reads English. In other languages the AI decides, and an order still needs a yes.
+Limit: it reads English and Hinglish. In other languages the AI decides, and an order still needs a yes.
 
 **TD-07, TD-08, TD-19: One main AI and one spare.** Amazon Nova 2 Lite answers. Groq `gpt-oss-120b` is built as a spare for single steps but is switched off in this release, because its free plan is too small. A failed step is retried at most once.
 
@@ -97,6 +97,21 @@ Limit: it reads English. In other languages the AI decides, and an order still n
 **TD-10, TD-27, TD-60: Voice is a bonus and comes after text.** It uses Sarvam AI; see [voice.md](voice.md).
 
 **TD-65: A spoken order must name the order.** "Yes, place the order" works, in English, Hindi and Telugu. "Yes" alone does not, because the television may say it. Above ₹2,000 the person presses the button.
+
+## Extras from the contest brief
+
+**TD-66: The order reports by itself.** While an order is on its way, the page keeps one connection open and the server sends each new status, which appears in the chat. The server ends the connection after 100 seconds, because Vercel limits how long a request may run, and the page connects again.
+
+**TD-67: "Your usual" is counted, not guessed.** It is the dish that someone ordered most, at least twice, without cancelled orders. A habit never overrules a rule.
+*Example: someone who always ordered chicken and now eats vegetarian gets no usual.*
+
+**TD-68: Ideas come from the clock and the weather.** Code chooses the cuisines; the AI only words them. Weather is from Open-Meteo, which is free without a key for non-commercial use. If it does not answer within 1.5 seconds, only the clock counts.
+*Example: rain in Mumbai suggests street food.*
+
+**TD-69: Hinglish allergies are read by code.** "Doodh nahi", "bina moongfali ke" and the same in Hindi script count like "no dairy". Everything else in Hinglish is understood by the AI.
+
+**TD-70: In a group order, one person orders.** Friends choose through a link, and the host puts everything into their own cart. So the preview, the budget and the yes stay as they are, and there is no second way to order.
+Not chosen: a ninth tool, because the contest fixes the eight. Limit: the group shows each person's dishes, not a share of the fees.
 
 ## Replaced
 

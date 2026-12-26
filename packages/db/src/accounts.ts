@@ -125,6 +125,8 @@ export async function deactivateAccount(db: Db, userId: string): Promise<void> {
       .where(eq(schema.user.id, userId));
     await tx.update(schema.profile).set({ address: null, lat: null, lng: null, updatedAt: sql`now()` }).where(eq(schema.profile.userId, userId));
     await tx.update(schema.accessToken).set({ revokedAt: sql`now()` }).where(and(eq(schema.accessToken.userId, userId), isNull(schema.accessToken.revokedAt)));
+    await tx.update(schema.groupOrder).set({ closedAt: sql`now()` }).where(and(eq(schema.groupOrder.hostId, userId), isNull(schema.groupOrder.closedAt)));
+    await tx.update(schema.groupMember).set({ name: "Closed account" }).where(eq(schema.groupMember.userId, userId));
     await tx.delete(schema.session).where(eq(schema.session.userId, userId));
     await tx.delete(schema.account).where(eq(schema.account.userId, userId));
   });

@@ -1,4 +1,4 @@
--- Removes exactly what migrations 0000 to 0004 and app-role.sql created, by name.
+-- Removes exactly what migrations 0000 to 0005 and app-role.sql created, by name.
 -- There is no CASCADE: if anything else depends on one of these objects, PostgreSQL
 -- refuses and nothing is changed. Run it with scripts/rollback.ts, which first checks
 -- the target and the migration history, in one transaction.
@@ -11,7 +11,8 @@ DO $$ BEGIN
   END IF;
 END $$;
 
-DROP TABLE provider_usage, tool_execution, chat_message, conversation,
+DROP TABLE group_pick, group_member, group_order,
+  provider_usage, tool_execution, chat_message, conversation,
   order_item, "order", confirmation, cart_item, cart, offer, fee_rule, dish, restaurant,
   access_token, profile, verification, account, session, "user";
 DROP FUNCTION lock_catalogue_for_cart(uuid);

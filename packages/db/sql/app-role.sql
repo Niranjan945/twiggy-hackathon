@@ -1,7 +1,8 @@
 -- Least-privilege login for the running API. Not a migration: run it once per
 -- database, as the owner, after migrating (scripts/create-app-role.ts does so).
 -- It needs the team's approval on Neon. Migrations and imports keep the owner.
--- A migration that adds a table must also add its grants here.
+-- A migration that adds a table must also add its grants here. Then run
+-- scripts/grant-app-role.ts: repeating these statements is harmless.
 
 GRANT USAGE ON SCHEMA public TO twiggy_app;
 GRANT SELECT ON ALL TABLES IN SCHEMA public TO twiggy_app;
@@ -21,6 +22,12 @@ GRANT INSERT, DELETE, UPDATE (quantity) ON cart_item TO twiggy_app;
 GRANT INSERT ON confirmation, "order", order_item TO twiggy_app;
 GRANT UPDATE (approved_at, approved_via, high_value_approved_at, consumed_at) ON confirmation TO twiggy_app;
 GRANT UPDATE (cancelled_at) ON "order" TO twiggy_app;
+
+-- A group order can be closed and a choice changed, but nobody can take over a group.
+GRANT INSERT ON group_order, group_member TO twiggy_app;
+GRANT UPDATE (closed_at) ON group_order TO twiggy_app;
+GRANT UPDATE (name) ON group_member TO twiggy_app;
+GRANT INSERT, DELETE, UPDATE (quantity) ON group_pick TO twiggy_app;
 
 -- Chat history and spending records can be added to, not rewritten.
 GRANT INSERT ON conversation, chat_message, tool_execution, provider_usage TO twiggy_app;
